@@ -1,6 +1,6 @@
 import { PairGuest } from './PairGuest';
 import { DishPhoto } from '@/features/menu/DishPhoto';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
@@ -19,9 +19,9 @@ import {
   type Dish,
   type Board,
 } from './dining';
-import { Cashier } from './Cashier';
+import { Cashier, type Quote } from './Cashier';
 
-type BillMatch = Pick<Seat, 'id' | 'tableId' | 'requestedUtc'>;
+type BillMatch = Quote & Pick<Seat, 'id' | 'tableId' | 'requestedUtc'>;
 
 function WaiterCode({ seat, label }: { seat: Seat; label: string }) {
   const [code, reveal] = useState('');
@@ -45,19 +45,29 @@ function WaiterCode({ seat, label }: { seat: Seat; label: string }) {
 
 function FindBill({ onMatch }: { onMatch: (match: BillMatch, code: string) => void }) {
   const [code, enter] = useState('');
+  const form = useRef<HTMLFormElement>(null);
+  const submitted = useRef(false);
   const op = useOperation<BillMatch>();
+  useEffect(() => {
+    if (code.length !== 8 || submitted.current || op.pending || op.error) return;
+    const timer = window.setTimeout(() => form.current?.requestSubmit(), 350);
+    return () => window.clearTimeout(timer);
+  }, [code, op.pending, op.error]);
   return (
-    <form className={panel + ' mb-4 print:hidden'} onSubmit={(event) => {
+    <form ref={form} className={panel + ' mb-4 print:hidden'} onSubmit={(event) => {
       event.preventDefault();
+      if (op.pending || code.length !== 8) return;
+      submitted.current = true;
       op.run('find-bill', { billCode: code }, (match) => onMatch(match, code));
     }}>
       <label htmlFor="bill-code" className="font-semibold">Find a bill</label>
-      <p className="mb-3 text-sm text-slate-600" id="bill-help">Ask for the waiter’s bill code. If it’s missing, ask the waiter to confirm the table in person.</p>
+      <p className="mb-3 text-sm text-slate-600" id="bill-help">Enter the waiter’s 8-character bill code. The bill opens automatically. Enter customer rewards after lookup.</p>
       <div className="flex flex-wrap items-center gap-2">
         <div className="min-w-0 flex-1 basis-44 sm:max-w-xs">
           <input className={field + ' font-mono tracking-widest'} id="bill-code" aria-describedby="bill-help"
             aria-label="Bill code" placeholder="8 characters" autoComplete="off" required disabled={op.pending}
             value={code} onChange={(e) => {
+              submitted.current = false;
               enter(e.target.value.toUpperCase().replace(/\s/g, ''));
               op.reset();
             }} />
@@ -375,8 +385,8 @@ export function Floor({ cashier = false }: { cashier?: boolean }) {
           setMatch({ ...found, code });
         }} />
       ))}
-      <div className={seat ? 'service-with-seat' : 'space-y-5'}>
-        {tables.length > 0 && (
+      <div className={seat && !verified ? 'service-with-seat' : 'space-y-5'}>
+        {!verified && tables.length > 0 && (
           <nav aria-label="Dining tables" className="staff-tables print:hidden">
             <select className={field} aria-label="Switch table" value={table.id}
               onChange={(event) => selectTable(event.target.value)}>
@@ -412,7 +422,7 @@ export function Floor({ cashier = false }: { cashier?: boolean }) {
                 manager ? <Link className="underline" to="/tables">Add a dining table</Link> : 'Ask a manager to set up a table.'}
             </section>
           )}
-          {table && (
+          {!verified && table && (
             <section className={panel + ' print:hidden'} key={'assignment-' + (seat?.id ?? table.id)}>
               <div className="service-title">
                 <h2 className="text-lg font-semibold">{table.label}</h2>
@@ -488,7 +498,7 @@ export function Floor({ cashier = false }: { cashier?: boolean }) {
             </section>
           )}
           {cashier ? (
-            <Cashier key={params.get('table') ?? 'default'} board={b} seat={seat} manager={manager} billCode={verified} />
+            <Cashier key={params.get('table') ?? 'default'} board={b} seat={seat} manager={manager} billCode={verified} initial={verified ? match : undefined} />
           ) : (
             seat && (
               <div key={'tickets-' + seat.id} className={seat.waiterId && canServe && !seat.requestedUtc && seat.tickets.length

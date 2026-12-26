@@ -1907,6 +1907,9 @@ namespace RestaurantAI.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("BillCode")
+                        .HasColumnType("text");
+
                     b.Property<DateTime?>("ClosedUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -1929,6 +1932,10 @@ namespace RestaurantAI.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "BillCode")
+                        .IsUnique()
+                        .HasFilter("\"ClosedUtc\" IS NULL AND \"BillCode\" IS NOT NULL");
 
                     b.HasIndex("TenantId", "TableId")
                         .IsUnique()

@@ -22,6 +22,7 @@ public sealed class Seating : TenantBaseEntity
     public Guid TableId { get; private set; }
     public Guid? WaiterId { get; set; }
     public DateTime? RequestedUtc { get; set; }
+    public string? BillCode { get; set; }
     public DateTime? ClosedUtc { get; set; }
 }
 

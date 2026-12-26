@@ -72,8 +72,31 @@ public sealed partial class PublicScanAndIsolationIntegrationTests
                 var found = await cashier.PostAsJsonAsync("/api/dining/find-bill", new { selection.billCode });
                 var mismatch = await cashier.PostAsJsonAsync($"/api/dining/{Guid.NewGuid()}/quote", selection);
                 Assert.Equal(HttpStatusCode.Conflict, mismatch.StatusCode);
-                Assert.Equal(seats[0].GetProperty("id").GetGuid(),
-                    (await found.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid());
+                var match = await found.Content.ReadFromJsonAsync<JsonElement>();
+                Assert.Equal(seats[0].GetProperty("id").GetGuid(), match.GetProperty("id").GetGuid());
+                Assert.Equal("Garden", match.GetProperty("receipt").GetProperty("table").GetString());
+                Assert.Equal(29m, match.GetProperty("receipt").GetProperty("amounts").GetProperty("total").GetDecimal());
+                Assert.Equal(selection.billCode, await RequestCode());
+
+                var newMember = signup with { phone = "0771234568", email = "new@example.test" };
+                var ticket = phones.Keys.Single();
+                var unknown = new { selection.billCode, phones = new Dictionary<Guid, string> { [ticket] = newMember.phone } };
+                async Task<JsonElement> CheckPhone()
+                {
+                    var response = await cashier.PostAsJsonAsync(path + "/quote", unknown);
+                    response.EnsureSuccessStatusCode();
+                    return await response.Content.ReadFromJsonAsync<JsonElement>();
+                }
+                var pending = await CheckPhone();
+                Assert.Equal(ticket, pending.GetProperty("missing")[0].GetGuid());
+                Assert.Equal(JsonValueKind.Null, pending.GetProperty("version").ValueKind);
+                var enrollment = new { selection.billCode, ticket, member = newMember, consent = true };
+                Assert.False((await cashier.PostAsJsonAsync(path + "/enroll", enrollment with { consent = false })).IsSuccessStatusCode);
+                (await cashier.PostAsJsonAsync(path + "/enroll", enrollment)).EnsureSuccessStatusCode();
+                Assert.Equal(HttpStatusCode.Conflict, (await cashier.PostAsJsonAsync(path + "/enroll", enrollment)).StatusCode);
+                var registered = await CheckPhone();
+                Assert.Equal(0, registered.GetProperty("missing").GetArrayLength());
+                Assert.Equal(1, registered.GetProperty("receipt").GetProperty("visits")[0].GetProperty("visit").GetInt32());
             }
             var preview = await cashier.PostAsJsonAsync(path + "/quote", selection);
             preview.EnsureSuccessStatusCode();

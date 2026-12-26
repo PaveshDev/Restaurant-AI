@@ -1,5 +1,6 @@
 import { PairGuest } from './PairGuest';
-import { useState } from 'react';
+import { problem } from '../loyalty/requests';
+import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 import { action, field, money, panel } from '../orders/orderClient';
@@ -14,8 +15,8 @@ import {
   type Shift,
 } from './dining';
 
-type Quote = { receipt: Receipt; version: string; guests: Record<number, string> };
-function Slip({ receipt: r, sale }: { receipt: Receipt; sale?: Sale }) {
+export type Quote = { receipt: Receipt; version: string | null; missing?: string[]; guests: Record<number, string> };
+function Slip({ receipt: r, sale, printable = true }: { receipt: Receipt; sale?: Sale; printable?: boolean }) {
   const amount = (n: number) => money(n, r.currency);
   const row = (label: string, n: number) => (
     <div className="flex justify-between gap-4">
@@ -69,19 +70,51 @@ function Slip({ receipt: r, sale }: { receipt: Receipt; sale?: Sale }) {
           {row('Card', sale.card)}
         </>
       )}
-      <button className={secondary + ' print:hidden'} onClick={() => window.print()}>
+      <button className={secondary + ' print:hidden'} disabled={!printable} onClick={() => window.print()}>
         {sale ? 'Print receipt' : 'Print bill'}
       </button>
     </article>
   );
 }
-function Checkout({ seat, shift, saved, currency, billCode }: { currency: string; seat: Seat; shift?: Shift; saved: (id: string) => void; billCode: string }) {
+function Enroll({ id, billCode, ticket, phone, done, clear }: {
+  id: string; billCode: string; ticket: string; phone: string; done: () => void; clear: () => void;
+}) {
+  const op = useOperation();
+  return (
+    <div className="mt-3 space-y-2 rounded-lg bg-amber-50 p-3">
+      <p role="status">No member found. Check the number or ask the guest if they want to join.</p>
+      <details>
+        <summary className="cursor-pointer font-semibold text-emerald-900">Register new customer</summary>
+        <form className="mt-3 grid gap-3" onSubmit={(event) => {
+          event.preventDefault();
+          const data = new FormData(event.currentTarget);
+          op.run(id + '/enroll', {
+            billCode, ticket, consent: data.has('consent'),
+            member: { name: data.get('name'), phone, email: data.get('email'), birthday: data.get('birthday'),
+              marketingEmailOptIn: data.has('offers') },
+          }, done);
+        }}>
+          <label>Full name<input name="name" className={field} autoComplete="off" required minLength={2} maxLength={120} /></label>
+          <label>Email address<input name="email" className={field} type="email" autoComplete="off" required maxLength={254} /></label>
+          <label>Birthday<input name="birthday" className={field} type="date" required /></label>
+          <label><input name="consent" type="checkbox" required /> The customer agrees to join rewards, store their details and receive a welcome email.</label>
+          <label><input name="offers" type="checkbox" /> The customer also wants email offers and birthday rewards (optional).</label>
+          <button className={action} disabled={op.pending}>{op.pending ? 'Registering...' : 'Register and apply to bill'}</button>
+          {op.error && <p role="alert" className="text-red-800">{op.error}</p>}
+        </form>
+      </details>
+      <button type="button" className="underline" disabled={op.pending} onClick={clear}>Clear number and continue as guest</button>
+    </div>
+  );
+}
+
+function Checkout({ seat, shift, saved, currency, billCode, initial }: { initial: Quote; currency: string; seat: Seat; shift?: Shift; saved: (id: string) => void; billCode: string }) {
   const [ticket, choose] = useState('');
   const [code, enter] = useState('');
-  const [quote, set] = useState<Quote>();
-  const [cash, amount] = useState('');
-  const [card, cardAmount] = useState('');
-  const preview = useOperation<Quote>();
+  const [cash, amount] = useState(String(initial.receipt.amounts.total));
+  const [card, cardAmount] = useState('0');
+  const [revision, refresh] = useState(0);
+  const [joined, setJoined] = useState('');
   const pay = useOperation<string>();
   const [phones, setPhones] = useState<Record<string, string>>({});
   const members = seat.tickets.filter((t) => t.linked || phones[t.id]?.trim());
@@ -90,18 +123,48 @@ function Checkout({ seat, shift, saved, currency, billCode }: { currency: string
     ticket: ticket || null, code: code.trim(),
     phones: Object.fromEntries(members.filter((t) => !t.linked).map((t) => [t.id, phones[t.id].trim()])),
   };
+  const body = JSON.stringify(selection);
+  const key = JSON.stringify([seat.id, seat.tickets, body, revision]);
+  const [result, update] = useState<{ key: string; data?: Quote; error?: string }>({ key, data: initial });
+  const pending = key !== result.key;
+  const quote = pending ? undefined : result.data;
+  useEffect(() => {
+    if (!pending) return;
+    let active = true;
+    const timer = window.setTimeout(async () => {
+      try {
+        const { data } = await apiClient.post<Quote>('/dining/' + seat.id + '/quote', JSON.parse(body));
+        if (!active) return;
+        update({ key, data });
+        amount(String(data.receipt.amounts.total));
+        cardAmount('0');
+      } catch (error) {
+        if (active) update({ key, error: problem(error) });
+      }
+    }, 450);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [key, body, pending, seat.id]);
+  function changePhone(id: string, value: string) {
+    setPhones((previous) => ({ ...previous, [id]: value }));
+    setJoined('');
+    if (ticket === id) { choose(''); enter(''); }
+  }
   const ready = seat.tickets.every((t) => ['Served', 'Completed'].includes(t.status));
   const due = quote?.receipt.amounts.total ?? 0;
   const matches = Math.round((Number(cash) + Number(card)) * 100) === Math.round(due * 100);
 
   return (
-    <section className={panel}>
-      <div className="space-y-3 print:hidden">
-        <h3 className="font-semibold">Table bill · {seat.tickets.length} {seat.tickets.length === 1 ? 'ticket' : 'tickets'}</h3>
-        <p className="text-sm text-slate-600">One payment closes the whole table. Confirm each ticket with the guests.</p>
+    <section className={panel + " grid gap-5 lg:grid-cols-2 lg:gap-8 print:block"}>
+      <div className="lg:sticky lg:top-4 lg:self-start">
+        <Slip receipt={quote?.receipt ?? initial.receipt} printable={!!quote?.version && (!ticket || !!code.trim())} />
+      </div>
+      <div className="min-w-0 space-y-4 print:hidden">
+      <div className="space-y-3 border-t border-slate-200 pt-4 lg:border-0 lg:pt-0">
+        <h3 className="text-lg font-semibold">Discounts</h3>
+        <p className="text-sm text-slate-600">Enter a member phone to calculate the visit discount. Leave blank for a guest. One payment closes the entire table.</p>
         {seat.tickets.map((t) => (
           <div key={t.id} className="text-sm">
-            #{t.orderNumber} · {t.guest ?? (t.linked ? 'Member' : 'No points account')} · {t.status}
+            #{t.orderNumber} · {quote?.guests[t.orderNumber] ?? t.guest ?? (t.linked ? 'Member' : 'Guest')} · {t.status}
             <p className="text-slate-600">{t.items.map((item) => item.quantity + ' × ' + item.name).join(', ')}</p>
             {!t.linked && (
               <div className="mt-2 rounded-lg border border-slate-200 p-3">
@@ -114,35 +177,20 @@ function Checkout({ seat, shift, saved, currency, billCode }: { currency: string
                     placeholder="Optional for guests"
                     maxLength={24}
                     value={phones[t.id] ?? ''}
-                    disabled={preview.pending || pay.pending}
-                    onChange={(e) => {
-                      setPhones({ ...phones, [t.id]: e.target.value });
-                      if (ticket === t.id) { choose(''); enter(''); }
-                      set(undefined);
-                      preview.reset();
-                    }}
+                    disabled={pay.pending}
+                    onChange={(e) => changePhone(t.id, e.target.value)}
                   />
                 </label>
+                {quote?.missing?.includes(t.id) && <Enroll key={phones[t.id]} id={seat.id} billCode={billCode}
+                  ticket={t.id} phone={phones[t.id].trim()} clear={() => changePhone(t.id, '')}
+                  done={() => { setJoined('Registration complete for #' + t.orderNumber); refresh((n) => n + 1); }} />}
                 {!phones[t.id]?.trim() && <PairGuest ticket={t} currency={currency} />}
               </div>
             )}
           </div>
         ))}
-        <form
-          className="space-y-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            set(undefined);
-            preview.run(seat.id + '/quote', selection, (q) => {
-              set(q);
-              amount(String(q.receipt.amounts.total));
-              cardAmount('0');
-            });
-          }}
-        >
-          <p className="text-sm text-slate-600">
-            Enter the registered number on each matching ticket. Payment counts as one visit per member.
-          </p>
+        {joined && <p role="status">{joined}</p>}
+        <div className="space-y-2">
           {members.length > 0 && (
             <>
               <label>
@@ -153,7 +201,6 @@ function Checkout({ seat, shift, saved, currency, billCode }: { currency: string
                   onChange={(e) => {
                     choose(e.target.value);
                     enter('');
-                    set(undefined);
                   }}
                 >
                   <option value="">Automatic visit discount</option>
@@ -174,18 +221,17 @@ function Checkout({ seat, shift, saved, currency, billCode }: { currency: string
                     value={code}
                     onChange={(e) => {
                       enter(e.target.value);
-                      set(undefined);
                     }}
                   />
                 </label>
               )}
             </>
           )}
-          <button className={secondary} disabled={preview.pending || pay.pending}>
-            Review bill
-          </button>
-          {preview.error && <p role="alert">{preview.error}</p>}
-        </form>
+          {pending && <p role="status">Updating bill...</p>}
+          {!pending && result.error && <p role="alert" className="text-red-800">{result.error} <button className="underline" onClick={() => refresh((n) => n + 1)}>Retry</button></p>}
+          {ticket && !code.trim() && <p>Enter a reward code or choose automatic visit discount.</p>}
+        </div>
+        {!shift && <p>Open a shift below to take payment.</p>}
         {!ready && <p>Mark all tickets served before settlement.</p>}
       </div>
       {quote && (
@@ -196,8 +242,15 @@ function Checkout({ seat, shift, saved, currency, billCode }: { currency: string
               {Object.entries(quote.guests).map(([number, name]) => <p key={number}>#{number} &middot; {name}</p>)}
             </div>
           )}
-          <Slip receipt={quote.receipt} />
-          {ready && shift && (
+          {quote.version && (
+            <div role="status" className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-950">
+              {quote.receipt.visits?.map((visit) => (
+                <div key={visit.tickets[0]}>#{visit.tickets.join(', #')} &middot; Visit {visit.visit} &middot; {visit.discount > 0 ? 'Saved ' + money(visit.discount, currency) : 'No visit discount'}</div>
+              ))}
+              <p className="font-semibold">Total due &middot; {money(due, currency)}</p>
+            </div>
+          )}
+          {ready && shift && quote.version && (!ticket || code.trim()) && (
             <form
               className="space-y-3 print:hidden"
               onSubmit={(e) => {
@@ -268,6 +321,7 @@ function Checkout({ seat, shift, saved, currency, billCode }: { currency: string
           )}
         </>
       )}
+      </div>
     </section>
   );
 }
@@ -379,7 +433,7 @@ function Policies({ board: b, register: r }: { board: Board; register: Register 
   );
 }
 
-export function Cashier({ board: b, seat, manager, billCode }: { board: Board; seat?: Seat; manager: boolean; billCode?: string }) {
+export function Cashier({ board: b, seat, manager, billCode, initial }: { board: Board; seat?: Seat; manager: boolean; billCode?: string; initial?: Quote }) {
   const q = useQuery({
     queryKey: ['register', b.actor],
     queryFn: async () => (await apiClient.get<Register>('/dining/register')).data,
@@ -397,6 +451,41 @@ export function Cashier({ board: b, seat, manager, billCode }: { board: Board; s
   const amount = (n: number) => money(n, b.currency);
   return (
     <div className="space-y-4">
+      {sale ? (
+        <section className={panel}>
+          <button className={secondary + ' print:hidden'} onClick={() => view('')}>
+            Back to open bills
+          </button>
+          <Slip receipt={sale.receipt} sale={sale} />
+          {sale.refundedUtc && <p className="print:hidden">Refund reason · {sale.refundReason}</p>}
+          {manager && shift && !sale.refundedUtc && (
+            <form
+              className="space-y-2 print:hidden"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const reason = new FormData(e.currentTarget).get('reason');
+                if (
+                  confirm(
+                    'Record a full refund against the original tenders and reverse available points? This does not send money.',
+                  )
+                )
+                  op.run('refund/' + sale.id, { shiftId: shift.id, reason });
+              }}
+            >
+              <label>
+                Full refund reason
+                <input className={field} name="reason" maxLength={300} required />
+              </label>
+              <button disabled={op.pending} className="font-semibold text-red-800">
+                Record full refund
+              </button>
+            </form>
+          )}
+        </section>
+      ) : (
+        seat && billCode && initial &&
+        seat.tickets.length > 0 && <Checkout initial={initial} currency={b.currency} key={seat.id + billCode} seat={seat} billCode={billCode} shift={shift} saved={view} />
+      )}
       <section className={panel + ' print:hidden'}>
         <h3 className="font-semibold">{shift ? 'Current shift' : 'Open a shift'}</h3>
         {shift && (
@@ -430,41 +519,6 @@ export function Cashier({ board: b, seat, manager, billCode }: { board: Board; s
         </details>
         {op.error && <p role="alert">{op.error}</p>}
       </section>
-      {sale ? (
-        <section className={panel}>
-          <button className={secondary + ' print:hidden'} onClick={() => view('')}>
-            Back to open bills
-          </button>
-          <Slip receipt={sale.receipt} sale={sale} />
-          {sale.refundedUtc && <p className="print:hidden">Refund reason · {sale.refundReason}</p>}
-          {manager && shift && !sale.refundedUtc && (
-            <form
-              className="space-y-2 print:hidden"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const reason = new FormData(e.currentTarget).get('reason');
-                if (
-                  confirm(
-                    'Record a full refund against the original tenders and reverse available points? This does not send money.',
-                  )
-                )
-                  op.run('refund/' + sale.id, { shiftId: shift.id, reason });
-              }}
-            >
-              <label>
-                Full refund reason
-                <input className={field} name="reason" maxLength={300} required />
-              </label>
-              <button disabled={op.pending} className="font-semibold text-red-800">
-                Record full refund
-              </button>
-            </form>
-          )}
-        </section>
-      ) : (
-        seat && billCode &&
-        seat.tickets.length > 0 && <Checkout currency={b.currency} key={seat.id + billCode} seat={seat} billCode={billCode} shift={shift} saved={view} />
-      )}
       {r.recent.length > 0 && <details className={panel + ' print:hidden'}>
         <summary className="cursor-pointer font-semibold">Recent receipts · {r.recent.length}</summary>
         {r.recent.map((x) => (

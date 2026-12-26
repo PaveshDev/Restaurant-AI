@@ -92,6 +92,8 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
         modelBuilder.Entity<AccessLink>().HasIndex(x => x.Digest).IsUnique();
         modelBuilder.Entity<AccessLink>().Property(x => x.Used).IsConcurrencyToken();
         modelBuilder.Entity<AdminAction>();
+        modelBuilder.Entity<Seating>().HasIndex(x => new { x.TenantId, x.BillCode })
+            .IsUnique().HasFilter("\"ClosedUtc\" IS NULL AND \"BillCode\" IS NOT NULL");
         modelBuilder.Entity<Seating>().HasIndex(x => new { x.TenantId, x.TableId }).IsUnique().HasFilter("\"ClosedUtc\" IS NULL");
         modelBuilder.Entity<TillShift>().HasIndex(x => x.TenantId).IsUnique().HasFilter("\"ClosedUtc\" IS NULL");
         modelBuilder.Entity<Bill>().HasIndex(x => new { x.TenantId, x.SeatingId }).IsUnique();

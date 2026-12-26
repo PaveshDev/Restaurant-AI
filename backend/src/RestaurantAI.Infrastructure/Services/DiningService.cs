@@ -13,7 +13,7 @@ namespace RestaurantAI.Infrastructure.Services;
 public sealed partial class DiningService(ApplicationDbContext db, NotificationService messages,
     RequestIdentity identity, ITenantContext scope, IQrTenantResolver resolver, IMenuService menu,
     IOrderRepository repo, IOrderNotifier notifier, LoyaltyService loyalty, IPhoneNumberNormalizer phones,
-    Microsoft.Extensions.Configuration.IConfiguration configuration)
+    RestaurantAI.Application.Features.Customers.IPublicScanService signup)
 {
     Guid Actor => identity.Actor;
     CancellationToken Ct => identity.Cancellation;
@@ -138,7 +138,11 @@ public sealed partial class DiningService(ApplicationDbContext db, NotificationS
             if (await Tickets(id).AnyAsync(Ct)) throw new DomainException("Settle all tickets first.");
             seat.ClosedUtc = messages.Now;
         }
-        else if (action == "reopen") seat.RequestedUtc = null;
+        else if (action == "reopen")
+        {
+            seat.RequestedUtc = null;
+            seat.BillCode = null;
+        }
         else
         {
             if (!await Tickets(id).AnyAsync(Ct)) throw new DomainException("No orders to bill.");

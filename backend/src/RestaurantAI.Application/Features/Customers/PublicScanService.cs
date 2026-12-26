@@ -13,7 +13,7 @@ namespace RestaurantAI.Application.Features.Customers;
 /// </summary>
 public sealed class PublicScanService : IPublicScanService
 {
-    private const string QrSource = "QR";
+
 
     private readonly IQrTenantResolver _qrTenantResolver;
     private readonly ITenantContext _tenantContext;
@@ -64,12 +64,21 @@ public sealed class PublicScanService : IPublicScanService
             table.AiGreeting, table.RequirePhoneVerification);
     }
 
-    public async Task<PublicSignupResponse> SignupAsync(
+    public Task<PublicSignupResponse> SignupAsync(
         string qrToken,
         PublicSignupRequest request,
         string? clientIp,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        Register(qrToken, request, clientIp, CustomerSource.Qr, cancellationToken);
+
+    public Task<PublicSignupResponse> SignupAtCounterAsync(string qrToken, PublicSignupRequest request,
+        string? clientIp, CancellationToken cancellationToken) =>
+        Register(qrToken, request, clientIp, CustomerSource.Manual, cancellationToken);
+
+    private async Task<PublicSignupResponse> Register(string qrToken, PublicSignupRequest request,
+        string? clientIp, CustomerSource source, CancellationToken cancellationToken)
     {
+        var consentSource = source == CustomerSource.Manual ? "Cashier" : "QR";
         var table = await ResolveAndScopeTableAsync(qrToken, cancellationToken);
         var utcNow = DateTime.UtcNow;
         var utcToday = DateOnly.FromDateTime(utcNow);
@@ -85,7 +94,7 @@ public sealed class PublicScanService : IPublicScanService
             throw new ConflictException("That phone number or email is already registered. Give your registered phone number to the cashier when you pay.");
 
         var bonus = table.SignupBonus;
-        var customer = new Customer(table.TenantId, name, normalizedPhone, normalizedEmail, birthday, CustomerSource.Qr, utcNow);
+        var customer = new Customer(table.TenantId, name, normalizedPhone, normalizedEmail, birthday, source, utcNow);
         await _customerRepository.AddCustomerAsync(customer, cancellationToken);
         if (bonus > 0) _customerRepository.AddSignupCredit(customer, bonus);
 
@@ -107,7 +116,7 @@ public sealed class PublicScanService : IPublicScanService
                 utcNow,
                 ConsentTexts.Version,
                 ConsentTexts.MarketingSmsText,
-                QrSource,
+                consentSource,
                 clientIp),
             new CustomerConsent(
                 table.TenantId,
@@ -117,7 +126,7 @@ public sealed class PublicScanService : IPublicScanService
                 utcNow,
                 ConsentTexts.Version,
                 ConsentTexts.MarketingEmailText,
-                QrSource,
+                consentSource,
                 clientIp),
             new CustomerConsent(
                 table.TenantId,
@@ -127,7 +136,7 @@ public sealed class PublicScanService : IPublicScanService
                 utcNow,
                 ConsentTexts.Version,
                 ConsentTexts.TransactionalText,
-                QrSource,
+                consentSource,
                 clientIp)
         };
         await _customerRepository.AddConsentsAsync(consents, cancellationToken);

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using RestaurantAI.Application.Features.Customers;
 using Microsoft.EntityFrameworkCore;
 using RestaurantAI.Domain.Entities;
 using RestaurantAI.Domain.Enums;
@@ -14,45 +15,54 @@ public sealed partial class DiningService
     public record Selection(Guid? Ticket, string? Code, Dictionary<Guid, string>? Phones = null, string? BillCode = null);
     public record BillLookup(string BillCode);
 
-    // Bind the handoff to this request, even when the same table is reopened.
-    // Derive a separate key so all API instances can validate the same codes.
-    private string BillCode(Seating seat)
-    {
-        if (seat.RequestedUtc is not DateTime requested)
-            throw new ConflictException("Ask the waiter to request the bill first.");
-        var secret = configuration["JWT_SECRET"] ?? configuration["Jwt:Secret"];
-        if (string.IsNullOrWhiteSpace(secret)) throw new InvalidOperationException("Missing signing key.");
-        var key = System.Security.Cryptography.HMACSHA256.HashData(
-            System.Text.Encoding.UTF8.GetBytes(secret), "restaurantai/bill-handoff/v1"u8);
-        var data = FormattableString.Invariant($"{seat.TenantId:N}/{seat.Id:N}/{requested.Ticks}");
-        var hash = System.Security.Cryptography.HMACSHA256.HashData(key, System.Text.Encoding.UTF8.GetBytes(data));
-        return Convert.ToHexString(hash.AsSpan(0, 4));
-    }
-
-    public async Task<object> ShowBillCode(Guid id, bool manager)
+    public Task<object> ShowBillCode(Guid id, bool manager) => messages.Locked<object>(async () =>
     {
         var seat = await Seat(id);
         Own(seat, manager);
-        return new { code = BillCode(seat) };
-    }
+        if (!seat.RequestedUtc.HasValue)
+            throw new ConflictException("Request the bill first.");
+
+        // Issue once under the tenant lock. Every device reads the same value until reopen or payment.
+        while (seat.BillCode == null)
+        {
+            var code = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(4));
+            if (!await Open.AnyAsync(s => s.BillCode == code, Ct)) seat.BillCode = code;
+        }
+        return new { code = seat.BillCode };
+    }, Ct);
 
     private async Task<Seating> MatchBill(string? code, Guid? expected = null)
     {
-        var value = code?.Trim().ToUpperInvariant();
+        var value = code?.Trim().Replace(" ", "").ToUpperInvariant();
         if (value?.Length != 8) throw new DomainException("Enter the waiter's 8-character bill code.");
-        var requested = await Open.Where(s => s.RequestedUtc != null).ToListAsync(Ct);
-        var matches = requested.Where(s => BillCode(s) == value).Take(2).ToArray();
-        if (matches.Length != 1 || expected.HasValue && matches[0].Id != expected)
-            throw new ConflictException("No unique matching bill. Check the code with the waiter.");
-        return matches[0];
+        var match = await Open.SingleOrDefaultAsync(s => s.RequestedUtc != null && s.BillCode == value, Ct);
+        if (match == null || expected.HasValue && match.Id != expected)
+            throw new ConflictException("No open bill matches this code. Ask the waiter to use Show bill code again.");
+        return match;
     }
 
     public async Task<object> FindBill(BillLookup input)
     {
         await RequireCashier();
         var seat = await MatchBill(input.BillCode);
-        return new { seat.Id, seat.TableId, seat.RequestedUtc };
+        var quote = await Price(await Tickets(seat.Id).ToListAsync(Ct), new(null, null));
+        return new { seat.Id, seat.TableId, seat.RequestedUtc, quote.Receipt, quote.Version, quote.Guests };
     }
+
+    public record Enrollment(string BillCode, Guid Ticket, PublicSignupRequest Member, bool Consent);
+
+    public async Task<object> Enroll(Guid id, Enrollment input, string? ip)
+    {
+        await RequireCashier();
+        var seat = await MatchBill(input.BillCode, id);
+        if (!input.Consent) throw new DomainException("Ask the customer for permission to join rewards.");
+        if (!await Tickets(id).AnyAsync(t => t.Id == input.Ticket && t.PaidUtc == null && t.CustomerId == null, Ct))
+            throw new ConflictException("Choose an unlinked ticket on the current bill.");
+        var table = await Table(seat.TableId);
+        await signup.SignupAtCounterAsync(table.QrToken, input.Member with { MarketingSmsOptIn = false }, ip, Ct);
+        return new { registered = true };
+    }
+
     public record MemberVisit(int[] Tickets, int Visit, int ItemPercent, int BillPercent, decimal Discount);
     record Priced(Receipt Receipt, CustomerReward? Reward, string Version, Dictionary<Guid, decimal> Discounts,
         Dictionary<int, string> Guests);
@@ -135,7 +145,7 @@ public sealed partial class DiningService
         };
     }
 
-    async Task<Priced> Price(List<Order> orders, Selection input)
+    async Task<Priced> Price(List<Order> orders, Selection input, List<Guid>? missing = null)
     {
         if (orders.Count == 0 || orders.Any(o => o.PaidUtc != null)) throw new ConflictException("Check outstanding tickets.");
         var r = await messages.RestaurantAsync(Ct);
@@ -146,8 +156,13 @@ public sealed partial class DiningService
             if (ticket == null || ticket.CustomerId != null)
                 throw new ConflictException("This ticket has changed. Check the customer and review again.");
             var phone = phones.NormalizeToE164(raw, r.DefaultCountryCode);
-            var member = await db.Customers.SingleOrDefaultAsync(c => c.Phone == phone && !c.Anonymised, Ct)
-                ?? throw new DomainException($"No member found for ticket #{ticket.OrderNumber}. Check the number or clear it for a guest.");
+            var member = await db.Customers.SingleOrDefaultAsync(c => c.Phone == phone && !c.Anonymised, Ct);
+            if (member == null)
+            {
+                if (missing == null) throw new DomainException("Confirm the member before taking payment.");
+                missing.Add(ticketId);
+                continue;
+            }
             ticket.Attach(member.Id);
             ticket.LinkedBy = Actor;
         }
@@ -210,8 +225,9 @@ public sealed partial class DiningService
     {
         await RequireCashier();
         await MatchBill(input.BillCode, id);
-        var quote = await Price(await Tickets(id).ToListAsync(Ct), input);
-        return new { quote.Receipt, quote.Version, quote.Guests };
+        var missing = new List<Guid>();
+        var quote = await Price(await Tickets(id).ToListAsync(Ct), input, missing);
+        return new { quote.Receipt, version = missing.Count == 0 ? quote.Version : null, quote.Guests, missing };
     }
 
     async Task RequireShift(Guid id)
@@ -248,6 +264,7 @@ public sealed partial class DiningService
             // Make a newly created account visible to the next round in this transaction.
             await db.SaveChangesAsync(Ct);
         }
+        seat.BillCode = null;
         seat.ClosedUtc = messages.Now;
         var bill = new Bill(seat, input.ShiftId, Actor, input.Cash, input.Card,
             JsonSerializer.Serialize(quote.Receipt), quote.Reward?.Id);
