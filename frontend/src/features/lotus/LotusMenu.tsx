@@ -7,6 +7,7 @@ import { money } from '../orders/orderClient';
 import { DishPhoto } from '../menu/DishPhoto';
 import { ScanPage } from '../scan/ScanPage';
 import photos from './photos.json';
+import kitchenChecks from './kitchenChecks.json';
 import originals from '@/menu-images.json';
 import './lotus.css';
 
@@ -147,6 +148,43 @@ const photo = (src: string, w: number) =>
 
 // Each portion has its own orderable ID and price, even when it shares a photo.
 const portionSuffix = / - (Single|Regular|Half sawan|Full sawan|1 pc|4 pcs)$/;
+const questions: Record<string, { typical: string; check: string }> = kitchenChecks;
+
+function DishDetails({ items, labels }: { items: Dish[]; labels: Props['labels'] }) {
+  const [first] = items;
+  const details = (item: Dish) => JSON.stringify([item.ingredients, item.allergens, item.allergenInfoVerified]);
+  const shared = items.every((item) => details(item) === details(first));
+  return (
+    <details>
+      <summary>Ingredients &amp; allergens</summary>
+      {(shared ? [first] : items).map((item) => {
+        const question = questions[item.name.replace(portionSuffix, '')];
+        return (
+          <div key={item.id} className="lg-food-info">
+            {!shared && <strong>{item.name.match(portionSuffix)?.[1] ?? item.name}</strong>}
+            <strong>Menu ingredients</strong>
+            <p>{item.ingredients.map((i) => i.name + (i.isOptional ? ' (optional)' : '')).join(', ') || 'Ask your server for the ingredient list.'}</p>
+            <strong>Listed allergens</strong>
+            {item.allergens.length === 0 && <p>No allergens listed. This does not guarantee the dish is allergen-free.</p>}
+            {item.allergens.map((a) => (
+              <p key={a.allergen}>
+                {a.severity === 'Contains' ? 'Contains' : 'May contain'} {labels[a.allergen]}
+                {a.notes && ' · ' + a.notes}
+              </p>
+            ))}
+            {item.allergenInfoVerified ? <p>Allergen information verified.</p> : (
+              <div className="lg-kitchen-check">
+                <strong>Not verified by the kitchen</strong>
+                {question && <p><b>Typical recipe only</b> · {question.typical}</p>}
+                <p>{question?.check || 'Check ingredients and possible cross-contact with your server.'}</p>
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </details>
+  );
+}
 function groupPortions<T extends Dish>(items: T[]) {
   const groups = new Map<string, T[]>();
   for (const item of items) {
@@ -521,11 +559,14 @@ export function LotusMenu({
               Allergens{excluded.length ? ' (' + excluded.length + ')' : ''}
             </button>
           </div>
+          {(filters || excluded.length > 0) && (
+            <p role="status" className="lg-notice">
+              Filters hide only listed allergens. Other dishes may still contain them.
+              Tell your server about allergies before ordering.
+            </p>
+          )}
           {filters && (
             <div className="lg-filters">
-              <p>
-                Hide dishes with these listed allergens. Please check unverified dishes with your server.
-              </p>
               {(Object.keys(labels) as AllergenType[]).map((a) => (
                 <button key={a} aria-pressed={excluded.includes(a)} onClick={() => toggle(a)}>
                   {labels[a]}
@@ -566,23 +607,7 @@ export function LotusMenu({
                     <div className="lg-card">
                       <h3>{item.name.replace(portionSuffix, '')}</h3>
                       <p>{item.description}</p>
-                      <details>
-                        <summary>Ingredients &amp; allergens</summary>
-                        <p>
-                          {item.allergenInfoVerified
-                            ? 'Allergen information verified.'
-                            : 'Unverified. Please ask your server.'}
-                        </p>
-                        {item.ingredients
-                          .map((i) => i.name + (i.isOptional ? ' (optional)' : ''))
-                          .join(', ')}
-                        {item.allergens.map((a) => (
-                          <p key={a.allergen}>
-                            {a.severity === 'Contains' ? 'Contains' : 'May contain'} {labels[a.allergen]}{' '}
-                            {a.notes}
-                          </p>
-                        ))}
-                      </details>
+                      <DishDetails items={[item, ...others]} labels={labels} />
                       <footer>
                         {[item, ...others].map((option) => (
                           <div key={option.id}>

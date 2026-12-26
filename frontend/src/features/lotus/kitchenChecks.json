@@ -1,0 +1,130 @@
+{
+  "Abh Special Chicken Biriyani": {
+    "typical": "Onion, ginger, garlic, cinnamon, cardamom, cloves, mint and bay leaves.",
+    "check": "Ask about milk in ghee or yoghurt, cashews in the garnish and egg served with the rice."
+  },
+  "Hyderabadi Chicken Biryani": {
+    "typical": "Onion, ginger, garlic, cinnamon, cardamom, cloves, mint and bay leaves.",
+    "check": "Ask about milk in ghee or yoghurt, cashews in the garnish and egg served with the rice."
+  },
+  "Hyderabadi Chicken Biryani Sawan": {
+    "typical": "Onion, ginger, garlic, cinnamon, cardamom, cloves, mint and bay leaves.",
+    "check": "Ask about milk in ghee or yoghurt, cashews in the garnish and egg served with the rice."
+  },
+  "Abh Special Beef Biriyani": {
+    "typical": "Onion, ginger, garlic, cinnamon, cardamom, cloves, mint and bay leaves.",
+    "check": "Ask about milk in ghee or yoghurt, cashews in the garnish and egg served with the rice."
+  },
+  "Hyderabadi Beef Biryani": {
+    "typical": "Onion, ginger, garlic, cinnamon, cardamom, cloves, mint and bay leaves.",
+    "check": "Ask about milk in ghee or yoghurt, cashews in the garnish and egg served with the rice."
+  },
+  "Hyderabadi Beef Biryani Sawan": {
+    "typical": "Onion, ginger, garlic, cinnamon, cardamom, cloves, mint and bay leaves.",
+    "check": "Ask about milk in ghee or yoghurt, cashews in the garnish and egg served with the rice."
+  },
+  "Abh Special Mutton Biriyani": {
+    "typical": "Onion, ginger, garlic, cinnamon, cardamom, cloves, mint and bay leaves.",
+    "check": "Ask about milk in ghee or yoghurt, cashews in the garnish and egg served with the rice."
+  },
+  "Hyderabadi Chicken Rambo Biryani": {
+    "typical": "Onion, ginger, garlic, cinnamon, cardamom, cloves, mint and bay leaves.",
+    "check": "Ask about wheat, egg or soy in the chicken coating and milk or cashews in the rice."
+  },
+  "ABH Fish Biryani": {
+    "typical": "Onion, ginger, garlic, cinnamon, cardamom, cloves, mint and bay leaves.",
+    "check": "Check the fish coating for wheat and the rice for ghee, cashews or egg."
+  },
+  "Egg Biriyani Sawan": {
+    "typical": "Onion, ginger, garlic, cinnamon, cardamom, cloves, mint and bay leaves.",
+    "check": "Ask whether the rice includes ghee, yoghurt or cashews."
+  },
+  "Hydrabadi Mutton Fry Biriyani": {
+    "typical": "Onion, ginger, garlic, cinnamon, cardamom, cloves, mint and bay leaves.",
+    "check": "Ask about ghee, yoghurt, egg and nuts, and whether the mutton shares frying oil."
+  },
+  "Abh Beef Burger": {
+    "typical": "Wheat bun, lettuce, tomato, pickles, onion and mayonnaise.",
+    "check": "Check the bun for wheat and sesame, the sauce for egg or mustard and the patty for soy."
+  },
+  "Abh Chicken Burger": {
+    "typical": "Wheat bun, lettuce, tomato, pickles, onion and mayonnaise.",
+    "check": "Check the bun for wheat and sesame, the sauce for egg or mustard and the patty for soy."
+  },
+  "Double Burger": {
+    "typical": "Wheat bun, lettuce, tomato, pickles, onion and mayonnaise.",
+    "check": "Check the bun for wheat and sesame, the sauce for egg or mustard and the patty for soy."
+  },
+  "ABH Chicken Fried Rice (Keeri Samba)": {
+    "typical": "Carrot, spring onion, cabbage, garlic, egg, pepper and soy sauce.",
+    "check": "Ask about egg, soy sauce, wheat, sesame oil and shellfish in the seasoning or shared wok."
+  },
+  "Special Nasi Goreng": {
+    "typical": "Garlic, shallots, chilli, sweet soy sauce, egg and spring onion.",
+    "check": "Check for shrimp paste, fish sauce, egg, peanuts and wheat or soy in the sauce."
+  },
+  "Butter Naan (4 pcs)": {
+    "typical": "Wheat flour, water, yoghurt, yeast and salt.",
+    "check": "Check the dough for wheat, yoghurt and egg."
+  },
+  "Chicken Maharani Curry": {
+    "typical": "Onion, garlic, ginger, coriander, cumin, cream and ground cashews.",
+    "check": "Ask whether the sauce contains cream, yoghurt, ghee, cashews or almonds."
+  },
+  "Coconut Roti": {
+    "typical": "Wheat flour, grated coconut, water, salt, onion, chilli and lime.",
+    "check": "Check the flour for wheat and ask whether the sambol includes dried fish."
+  },
+  "Chicken Thigh": {
+    "typical": "Garlic, ginger, lime, chilli, pepper and salt.",
+    "check": "Ask about yoghurt, soy, wheat or mustard in the marinade and shared cooking surfaces."
+  },
+  "Chicken Lollipop": {
+    "typical": "Ginger, garlic, chilli, cornflour, soy sauce and frying oil.",
+    "check": "Check for wheat or egg in the coating, soy in the sauce and shared frying oil."
+  },
+  "Chicken Bites": {
+    "typical": "Flour or breadcrumbs, pepper, paprika, salt and frying oil.",
+    "check": "Ask about wheat, egg, milk or soy in the coating and whether the fryer is shared."
+  },
+  "Bites Duo": {
+    "typical": "Flour or breadcrumbs, pepper, paprika, salt and frying oil.",
+    "check": "Ask about wheat, egg, milk or soy in the coating and whether the fryer is shared."
+  },
+  "Chicken Kottu": {
+    "typical": "Wheat roti, cabbage, carrot, leeks, garlic, chilli and curry leaves.",
+    "check": "Ask about wheat in the roti, egg, soy sauce and foods cooked on the same griddle."
+  },
+  "Vegetable Kottu": {
+    "typical": "Wheat roti, cabbage, carrot, leeks, garlic, chilli and curry leaves.",
+    "check": "Check for wheat, egg, milk or soy in the roti and sauces, and ask about the shared griddle."
+  },
+  "Golden Fries": {
+    "typical": "Seasonings or a light starch coating can vary by supplier.",
+    "check": "Ask about wheat in any coating, the type of oil and whether breaded foods or seafood share the fryer."
+  },
+  "Burger Combo": {
+    "typical": "Wheat bun, lettuce, tomato, pickles, onion and mayonnaise.",
+    "check": "Check for wheat, egg, soy and mustard in the bun, coating and sauces. Ask about shared fryers."
+  },
+  "Feast Box": {
+    "typical": "Wheat bun, lettuce, tomato, mayonnaise, breaded chicken and vanilla soft serve.",
+    "check": "Check the bun, coating, sauces and soft serve for wheat, sesame, milk, egg, soy and mustard. Ask about shared fryers."
+  },
+  "Cookie Swirl": {
+    "typical": "Milk, cream, sugar, vanilla, cocoa and wheat flour.",
+    "check": "Check the soft serve and cookies for milk, wheat, egg, soy, peanuts and tree nuts. Ask about shared utensils."
+  },
+  "Fresh Lime Juice": {
+    "typical": "Water and sugar syrup are common additions.",
+    "check": "Ask about added syrups and whether the preparation equipment is shared with milk or nut drinks."
+  },
+  "Iced Cola": {
+    "typical": "Carbonated water, sweetener, caramel colour, flavourings and caffeine.",
+    "check": "Ask staff to check the current cola label and shared drink dispenser."
+  },
+  "Soda Trio": {
+    "typical": "Carbonated water, sweeteners, citrus flavourings, food colours and citric acid.",
+    "check": "Ask staff to check all three syrup labels, including for sulphites, and the shared dispenser."
+  }
+}

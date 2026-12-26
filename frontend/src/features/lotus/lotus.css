@@ -464,8 +464,38 @@
   color: #53655c;
 }
 .lg-card details {
-  font-size: 13px;
-  padding: 15px 0;
+  font-size: 14px;
+  padding: 5px 0;
+}
+.lg-card summary {
+  cursor: pointer;
+  color: var(--green);
+  font-weight: 600;
+  padding-block: 12px;
+}
+.lg-food-info {
+  border-top: 1px solid #103e3326;
+  padding-block: 12px;
+}
+.lg-food-info > strong {
+  display: block;
+  margin-bottom: 4px;
+}
+.lg-food-info > p {
+  margin-bottom: 10px;
+}
+.lg-kitchen-check {
+  padding: 12px;
+  background: #fcf3dd;
+  border-left: 3px solid #b77a20;
+  color: #66400e;
+}
+.lg-kitchen-check p {
+  color: inherit;
+  margin-top: 4px;
+}
+.lg-notice[role='status'] {
+  margin: 0 0 16px;
 }
 .lg-card footer {
   margin-top: auto;
