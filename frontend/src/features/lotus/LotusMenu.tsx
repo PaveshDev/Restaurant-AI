@@ -379,6 +379,11 @@ function Feature({ dishes }: { dishes: (Dish & { categoryName: string })[] }) {
                   custom={direction}
                   src={photo(photos[src], 400)}
                   data-ingredient={src}
+                  onError={({ currentTarget }) => {
+                    const fallback = photo(photos[src], 256);
+                    if (currentTarget.src === fallback) currentTarget.hidden = true;
+                    else currentTarget.src = fallback;
+                  }}
                   alt=""
                   initial={
                     reduced
