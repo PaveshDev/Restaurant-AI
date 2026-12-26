@@ -51,7 +51,7 @@
 .lg-tools label,
 .lg-tools button,
 .lg-checkout,
-.lg-card > div {
+.lg-card footer > div {
   display: flex;
   align-items: center;
 }
@@ -453,9 +453,22 @@
   font-size: 13px;
   padding: 15px 0;
 }
-.lg-card > div {
+.lg-card footer {
   margin-top: auto;
+}
+.lg-card footer > div {
   justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 14px;
+}
+.lg-card footer > div + div {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid #103e3326;
+}
+.lg-card footer b {
+  display: block;
   font-size: 17px;
 }
 .lg-notice {
@@ -704,6 +717,18 @@
     50% { translate: 0 6px; }
   }
   .lotus * { transition: none !important; }
+}
+.lg-copy h1.lg-long-title {
+  font-size: clamp(30px, 4.45vw, 68px);
+  max-width: 14ch;
+  text-wrap: balance;
+}
+@media (max-width: 760px) {
+  .lg-copy h1.lg-long-title {
+    font-size: clamp(26px, 7.4vw, 44px);
+    max-width: 21ch;
+    margin-inline: auto;
+  }
 }
 .lg-menu section > h3 {
   margin: 36px 0 16px;

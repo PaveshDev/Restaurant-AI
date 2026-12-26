@@ -135,6 +135,30 @@ const specials: { name: string; image: PhotoKey; accents: PhotoKey[]; colour: st
 ];
 const photo = (src: string, w: number) =>
   src.replace('/upload/', '/upload/c_limit,w_' + w + ',f_auto,q_auto/');
+
+// Each portion has its own orderable ID and price, even when it shares a photo.
+const portionSuffix = / - (Single|Regular|Half sawan|Full sawan|1 pc|4 pcs)$/;
+function groupPortions<T extends Dish>(items: T[]) {
+  const groups = new Map<string, T[]>();
+  for (const item of items) {
+    const title = item.name.replace(portionSuffix, '');
+    const key = title === item.name ? item.id : title + '|' + item.imageUrl;
+    const group = groups.get(key);
+    if (group) group.push(item);
+    else groups.set(key, [item]);
+  }
+  return [...groups.values()];
+}
+
+const themes: Record<string, { colour: string; accents: PhotoKey[] }> = {
+  Biryani: { colour: '#174b39', accents: ['mint', 'lemon', 'tomato'] },
+  'Sawan Biriyani': { colour: '#743625', accents: ['lemon', 'mint', 'cucum'] },
+  'Burgers & Buns': { colour: '#89411e', accents: ['tomato', 'leaf', 'cucum'] },
+  Rice: { colour: '#18574c', accents: ['cucum', 'tomato', 'leaf'] },
+  'Curries & Breads': { colour: '#773229', accents: ['mint', 'tomato', 'leaf'] },
+  'Chicken Sides': { colour: '#80411f', accents: ['lemon', 'leaf', 'tomato'] },
+};
+
 function Feature({ dishes }: { dishes: (Dish & { categoryName: string })[] }) {
   const [current, setCurrent] = useState(0);
   const reduced = useReducedMotion();
@@ -142,26 +166,47 @@ function Feature({ dishes }: { dishes: (Dish & { categoryName: string })[] }) {
   const [direction, setDirection] = useState(1);
   const touch = useRef([0, 0]);
   const [paused, setPaused] = useState(false);
-  const slides = specials.flatMap((special) => {
+  const classics = specials.flatMap((special) => {
     const dish = dishes.find((d) => d.name.trim().toLowerCase() === special.name.toLowerCase());
-    return dish ? [{ dish, ...special }] : [];
+    return dish ? [{ dish, ...special, src: photos[special.image] }] : [];
   });
+  // Alternate categories so the first few slides show a range of dishes.
+  const collections = Object.entries(themes).map(([category, theme]) =>
+    groupPortions(dishes.filter((d) => d.categoryName === category)).flatMap(([dish]) =>
+      dish.imageUrl?.includes('/restaurantai/lotus/')
+        ? [{ dish, ...theme, src: dish.imageUrl }]
+        : [],
+    ),
+  );
+  const featured = Array.from({ length: Math.max(...collections.map((c) => c.length)) }, (_, i) =>
+    collections.flatMap((c) => c[i] ? [c[i]] : []),
+  ).flat();
+  const slides = featured.flatMap((slide, i) => {
+    const classic = classics[Math.floor(i / 2)];
+    return i % 2 && classic ? [slide, classic] : [slide];
+  }).concat(classics.slice(Math.floor(featured.length / 2)));
   const index = current % (slides.length || 1);
   const count = slides.length;
+  const nextPhoto = count > 1 ? photo(slides[(index + 1) % count].src, 960) : '';
 
   useEffect(() => {
-    if (count < 2 || paused) return;
+    if (!nextPhoto || paused) return;
+    const next = new Image();
+    next.src = nextPhoto;
     const timer = window.setInterval(() => {
-      if (document.hidden || region.current?.querySelector('.lg-add button:is(:active, :focus-visible)')) return;
+      if (!next.complete || document.hidden || region.current?.querySelector('.lg-add button:is(:active, :focus-visible)')) return;
       setDirection(1);
       setCurrent((value) => (value + 1) % count);
     }, 4000);
     return () => window.clearInterval(timer);
-  }, [count, paused]);
+  }, [count, paused, nextPhoto]);
 
   if (!slides.length) return null;
-  const { dish, image: key, accents, colour } = slides[index];
-  const parts = dish.name.trim().split(' ');
+  const { dish, src, accents, colour } = slides[index];
+  const key = dish.id;
+  const title = dish.name.replace(portionSuffix, '');
+  const portion = dish.name.match(portionSuffix)?.[1];
+  const parts = title.replace(/\s*\(.*\)$/, '').trim().split(' ');
   function move(step: number) {
     setDirection(step);
     setCurrent((index + step + slides.length) % slides.length);
@@ -240,8 +285,8 @@ function Feature({ dishes }: { dishes: (Dish & { categoryName: string })[] }) {
               exit={reduced ? undefined : 'exit'}
               transition={{ duration: 0.6, delay: reduced ? 0 : 0.18, ease: [0.16, 1, 0.3, 1] }}
             >
-              <h1>{dish.name}</h1>
-              <span className="lg-label">{dish.categoryName}</span>
+              <h1 className={title.length > 17 ? 'lg-long-title' : undefined}>{title}</h1>
+              <span className="lg-label">{dish.categoryName}{portion && ' · ' + portion}</span>
               <motion.p
                 initial={reduced ? false : { x: direction * -30, opacity: 0, filter: 'blur(5px)' }}
                 animate={{ x: 0, opacity: 1, filter: 'blur(0px)' }}
@@ -291,7 +336,8 @@ function Feature({ dishes }: { dishes: (Dish & { categoryName: string })[] }) {
             >
               <img
                 className="lg-dish"
-                src={photo(photos[key], 960)}
+                src={photo(src, 960)}
+                fetchPriority="high"
                 alt=""
                 onError={(e) => {
                   if (dish.imageUrl && e.currentTarget.src !== dish.imageUrl)
@@ -472,13 +518,13 @@ export function LotusMenu({
             <section key={c.id}>
               {menu.categories.length > 1 && <h3>{c.name}</h3>}
               <div className="lg-grid">
-                {c.items.map((item) => (
+                {groupPortions(c.items).map(([item, ...others]) => (
                   <article key={item.id}>
                     <div className="lg-photo-frame">
                       <DishPhoto src={item.imageUrl} size={768} name={item.name} className={item.imageUrl?.includes('/restaurantai/lotus/') ? 'lg-photo lg-cutout' : 'lg-photo'} />
                     </div>
                     <div className="lg-card">
-                      <h3>{item.name}</h3>
+                      <h3>{item.name.replace(portionSuffix, '')}</h3>
                       <p>{item.description}</p>
                       <details>
                         <summary>Ingredients &amp; allergens</summary>
@@ -497,10 +543,17 @@ export function LotusMenu({
                           </p>
                         ))}
                       </details>
-                      <div>
-                        <b>{money(item.price, item.currency)}</b>
-                        <Add dish={item} />
-                      </div>
+                      <footer>
+                        {[item, ...others].map((option) => (
+                          <div key={option.id}>
+                            <span>
+                              {option.name.match(portionSuffix)?.[1]}
+                              <b>{money(option.price, option.currency)}</b>
+                            </span>
+                            <Add dish={option} />
+                          </div>
+                        ))}
+                      </footer>
                     </div>
                   </article>
                 ))}
