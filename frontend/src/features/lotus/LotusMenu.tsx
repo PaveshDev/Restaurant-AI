@@ -132,15 +132,15 @@ const specials: { name: string; image: PhotoKey; accents: PhotoKey[]; colour: st
   { name: 'Vegetable Kottu', image: 'vegetable-kottu', accents: ['carrot', 'curryLeaves', 'onion', 'chilli', 'carrot', 'curryLeaves'], colour: '#104937' },
   { name: 'Double Burger', image: 'burger', accents: ['tomato', 'leaf', 'cucum'], colour: '#884123' },
   { name: 'Coconut Roti', image: 'coconut-roti', accents: ['leaf', 'tomato', 'mint'], colour: '#883f22' },
-  { name: 'Golden Fries', image: 'fries', accents: ['fry', 'fry', 'fry'], colour: '#8a3619' },
+  { name: 'Golden Fries', image: 'golden-fries', accents: ['fry', 'fry', 'fry'], colour: '#8a3619' },
   { name: 'Fresh Lime Juice', image: 'fresh-lime-juice', accents: ['ice', 'mint', 'lemon'], colour: '#176052' },
   { name: 'Chicken Bites', image: 'chicken', accents: ['p1', 'chilli', 'p2', 'curryLeaves', 'p3', 'lemon'], colour: '#97461c' },
-  { name: 'Cookie Swirl', image: 'flurry', accents: ['flu1', 'flu2', 'flu3'], colour: '#43312a' },
+  { name: 'Cookie Swirl', image: 'cookie-swirl', accents: ['flu1', 'flu2', 'flu3'], colour: '#43312a' },
   { name: 'Burger Combo', image: 'combo', accents: ['fry', 'tomato', 'ice'], colour: '#793427' },
   { name: 'Iced Cola', image: 'coco-cola', accents: ['ice', 'lemon', 'ice'], colour: '#4e3025' },
-  { name: 'Bites Duo', image: 'buckets', accents: ['p3', 'lemon', 'p2', 'chilli', 'p1', 'curryLeaves'], colour: '#86441d' },
+  { name: 'Bites Duo', image: 'bites-duo', accents: ['p3', 'lemon', 'p2', 'chilli', 'p1', 'curryLeaves'], colour: '#86441d' },
   { name: 'Soda Trio', image: 'drinks-combo', accents: ['ice', 'lemon', 'mint'], colour: '#155760' },
-  { name: 'Feast Box', image: 'mc-unlimited', accents: ['fry', 'ice', 'tomato'], colour: '#663225' },
+  { name: 'Feast Box', image: 'feast-box', accents: ['fry', 'ice', 'tomato'], colour: '#663225' },
 ];
 const photo = (src: string, w: number) =>
   src.replace('/upload/', '/upload/c_limit,w_' + w + ',f_auto,q_auto/');
