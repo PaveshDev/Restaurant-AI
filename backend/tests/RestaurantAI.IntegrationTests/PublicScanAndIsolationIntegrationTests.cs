@@ -65,12 +65,7 @@ public sealed partial class PublicScanAndIsolationIntegrationTests
             marketingSmsOptIn = true,
             marketingEmailOptIn = true
         });
-        Assert.Equal(HttpStatusCode.OK, signupRes2.StatusCode);
-        var reward2 = await signupRes2.Content.ReadFromJsonAsync<PublicSignupResponse>(JsonOptions);
-        Assert.NotNull(reward2);
-        Assert.False(reward2.RewardIssued);
-        Assert.True(reward2.AlreadyClaimed);
-        Assert.Equal(reward1.RewardCode, reward2.RewardCode);
+        Assert.Equal(HttpStatusCode.Conflict, signupRes2.StatusCode);
 
         // 4. Menu endpoint returns only available items with ingredients & allergens
         var menuRes = await client.GetAsync($"/api/public/scan/{seeded.QrToken}/menu");

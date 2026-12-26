@@ -27,16 +27,26 @@ public sealed class LifecycleScheduler(ITenantContext scope, NotificationService
         var due = service.Now.AddMinutes(kind == NotificationKind.Welcome ? 0 : r.ReviewDelayMinutes);
         var ids = await service.Locked(async () =>
         {
-            var list = new List<Guid>();
+            var list = new List<(Guid Id, ConsentType Channel)>();
             foreach (var channel in Templates.Channels)
-                list.Add(await service.Queue(customer, reference, kind, channel,
-                    (kind == NotificationKind.Welcome ? customer!.Value : reference).ToString(), due, ct));
+            {
+                var id = await service.Queue(customer, reference, kind, channel,
+                    (kind == NotificationKind.Welcome ? customer!.Value : reference).ToString(), due, ct);
+                list.Add((id, channel));
+            }
             return list;
         }, ct);
-        foreach (var id in ids)
+        foreach (var (id, channel) in ids)
         {
             try
             {
+                // Commit the durable queue first. Start the requested welcome email now,
+                // leaving failed wake-ups and scheduled retries to the recovery scanner.
+                if (kind == NotificationKind.Welcome && channel == ConsentType.MarketingEmail && !service.DryRun)
+                {
+                    await service.Dispatch(id, ct);
+                    continue;
+                }
                 if (jobs == null) continue;
                 if (due > service.Now) jobs.Schedule<NotificationJobs>(j => j.Deliver(tenantId, id, CancellationToken.None), new DateTimeOffset(due));
                 else jobs.Enqueue<NotificationJobs>(j => j.Deliver(tenantId, id, CancellationToken.None));

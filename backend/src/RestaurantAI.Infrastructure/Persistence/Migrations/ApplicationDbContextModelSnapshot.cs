@@ -360,6 +360,9 @@ namespace RestaurantAI.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("TenantId", "Email")
+                        .IsUnique();
+
                     b.HasIndex("TenantId", "FirstSeenAtUtc");
 
                     b.HasIndex("TenantId", "Name");

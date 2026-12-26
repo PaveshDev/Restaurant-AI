@@ -1,4 +1,5 @@
 using RestaurantAI.Domain.Entities;
+using RestaurantAI.Application.Features.Customers;
 
 namespace RestaurantAI.Application.Interfaces;
 
@@ -14,7 +15,8 @@ public interface ICustomerRepository
         CancellationToken cancellationToken = default);
 
     Task<Customer?> GetByIdWithDetailsAsync(Guid id, CancellationToken cancellationToken = default);
-    Task<Customer?> GetByPhoneAsync(string normalizedPhone, CancellationToken cancellationToken = default);
+    Task<bool> IsRegisteredAsync(string normalizedPhone, string normalizedEmail, CancellationToken cancellationToken = default);
+    Task<ILookup<Guid, CustomerVisitDto>> PaidVisitsAsync(Guid[] ids, CancellationToken cancellationToken);
     void AddSignupCredit(Customer customer, int bonus);
     Task AddCustomerAsync(Customer customer, CancellationToken cancellationToken = default);
     Task AddConsentsAsync(IEnumerable<CustomerConsent> consents, CancellationToken cancellationToken = default);

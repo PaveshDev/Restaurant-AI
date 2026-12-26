@@ -91,6 +91,11 @@ public sealed class LoyaltyService(ApplicationDbContext db, NotificationService 
     {
         var id = order.Id;
         order.Pay(messages.Now);
+        if (order.CustomerId is Guid member)
+        {
+            var person = await db.Customers.SingleAsync(x => x.Id == member && !x.Anonymised, Ct);
+            person.RecordVisit(order.PaidUtc!.Value);
+        }
         if (eligible > 0 && order.CustomerId is Guid customer && await db.Customers.AnyAsync(x => x.Id == customer && !x.Anonymised, Ct))
         {
             var account = await Account(customer);

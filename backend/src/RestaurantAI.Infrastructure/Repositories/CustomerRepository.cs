@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using RestaurantAI.Application.Interfaces;
 using RestaurantAI.Domain.Entities;
+using RestaurantAI.Application.Features.Customers;
 using RestaurantAI.Infrastructure.Persistence.Context;
 
 namespace RestaurantAI.Infrastructure.Repositories;
@@ -23,7 +24,6 @@ public sealed class CustomerRepository : ICustomerRepository
         var query = _dbContext.Customers
             .AsNoTracking()
             .Include(c => c.Consents)
-            .Include(c => c.Visits)
             .AsQueryable();
 
         if (!string.IsNullOrWhiteSpace(search))
@@ -49,16 +49,26 @@ public sealed class CustomerRepository : ICustomerRepository
         _dbContext.Customers
             .AsNoTracking()
             .Include(c => c.Consents)
-            .Include(c => c.Visits)
-                .ThenInclude(v => v.Branch)
-            .Include(c => c.Visits)
-                .ThenInclude(v => v.Table)
             .Include(c => c.Rewards)
             .FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
 
-    public Task<Customer?> GetByPhoneAsync(string normalizedPhone, CancellationToken cancellationToken = default) =>
+    public Task<bool> IsRegisteredAsync(string normalizedPhone, string normalizedEmail, CancellationToken cancellationToken = default) =>
         _dbContext.Customers
-            .FirstOrDefaultAsync(c => c.Phone == normalizedPhone, cancellationToken);
+            .AnyAsync(c => c.Phone == normalizedPhone || c.Email == normalizedEmail, cancellationToken);
+
+    // QR sessions identify a device. Only a settled, non-refunded seating is a visit.
+    public async Task<ILookup<Guid, CustomerVisitDto>> PaidVisitsAsync(Guid[] ids, CancellationToken cancellationToken)
+    {
+        var rows = await (from order in _dbContext.Orders
+            join branch in _dbContext.RestaurantBranches on order.BranchId equals branch.Id
+            where order.CustomerId.HasValue && ids.Contains(order.CustomerId.Value) &&
+                  order.PaidUtc != null && order.RefundedUtc == null
+            select new { Customer = order.CustomerId.Value, Visit = order.SeatingId ?? order.Id,
+                order.BranchId, branch.Name, order.TableId, order.TableLabel, At = order.PaidUtc.Value })
+            .ToListAsync(cancellationToken);
+        return rows.OrderByDescending(x => x.At).DistinctBy(x => (x.Customer, x.Visit))
+            .ToLookup(x => x.Customer, x => new CustomerVisitDto(x.Visit, x.BranchId, x.Name, x.TableId, x.TableLabel, x.At));
+    }
 
     public void AddSignupCredit(Customer customer, int bonus)
     {

@@ -14,7 +14,7 @@ import {
   type Shift,
 } from './dining';
 
-type Quote = { receipt: Receipt; version: string };
+type Quote = { receipt: Receipt; version: string; guests: Record<number, string> };
 function Slip({ receipt: r, sale }: { receipt: Receipt; sale?: Sale }) {
   const amount = (n: number) => money(n, r.currency);
   const row = (label: string, n: number) => (
@@ -44,6 +44,20 @@ function Slip({ receipt: r, sale }: { receipt: Receipt; sale?: Sale }) {
           </div>
         ))}
       </div>
+      {r.visits?.map((v) => (
+        <section key={v.tickets[0]} className="rounded-lg bg-emerald-50 p-3 text-emerald-950">
+          <strong>Visit {v.visit} &middot; #{v.tickets.join(', #')}</strong>
+          {v.discount > 0 && (
+            <p>{v.itemPercent > 0 && v.itemPercent + '% per item, then '}{v.billPercent}% off the bill &middot; Saved {amount(v.discount)}</p>
+          )}
+          <p className="text-xs">
+            {v.visit < 3 ? '5% off from visit 4' :
+              v.visit < 5 ? 'Next visit earns 5% off the bill' :
+              v.visit < 10 ? 'Next visit earns 5% per item, then 3% off the bill' :
+              'Next visit earns 10% off the bill'}
+          </p>
+        </section>
+      ))}
       {row('Subtotal', r.amounts.subtotal)}
       {r.offer && row(r.offer, -r.amounts.discount)}
       {row('Service (' + r.servicePercent + '%)', r.amounts.service)}
@@ -69,7 +83,12 @@ function Checkout({ seat, shift, saved, currency }: { currency: string; seat: Se
   const [card, cardAmount] = useState('');
   const preview = useOperation<Quote>();
   const pay = useOperation<string>();
-  const selection = { ticket: ticket || null, code: code.trim() };
+  const [phones, setPhones] = useState<Record<string, string>>({});
+  const members = seat.tickets.filter((t) => t.linked || phones[t.id]?.trim());
+  const selection = {
+    ticket: ticket || null, code: code.trim(),
+    phones: Object.fromEntries(members.filter((t) => !t.linked).map((t) => [t.id, phones[t.id].trim()])),
+  };
   const ready = seat.tickets.every((t) => ['Served', 'Completed'].includes(t.status));
   const due = quote?.receipt.amounts.total ?? 0;
   const matches = Math.round((Number(cash) + Number(card)) * 100) === Math.round(due * 100);
@@ -77,11 +96,33 @@ function Checkout({ seat, shift, saved, currency }: { currency: string; seat: Se
   return (
     <section className={panel}>
       <div className="space-y-3 print:hidden">
-        <h3 className="font-semibold">Table bill · {seat.tickets.length} tickets</h3>
+        <h3 className="font-semibold">Table bill · {seat.tickets.length} {seat.tickets.length === 1 ? 'ticket' : 'tickets'}</h3>
         {seat.tickets.map((t) => (
           <div key={t.id} className="text-sm">
             #{t.orderNumber} · {t.guest ?? (t.linked ? 'Member' : 'No points account')} · {t.status}
-            {!t.linked && <PairGuest ticket={t} currency={currency} />}
+            {!t.linked && (
+              <div className="mt-2 rounded-lg border border-slate-200 p-3">
+                <label className="block font-medium">
+                  Member phone for #{t.orderNumber}
+                  <input
+                    type="tel"
+                    autoComplete="off"
+                    className={field}
+                    placeholder="Optional for guests"
+                    maxLength={24}
+                    value={phones[t.id] ?? ''}
+                    disabled={preview.pending || pay.pending}
+                    onChange={(e) => {
+                      setPhones({ ...phones, [t.id]: e.target.value });
+                      if (ticket === t.id) { choose(''); enter(''); }
+                      set(undefined);
+                      preview.reset();
+                    }}
+                  />
+                </label>
+                {!phones[t.id]?.trim() && <PairGuest ticket={t} currency={currency} />}
+              </div>
+            )}
           </div>
         ))}
         <form
@@ -96,10 +137,13 @@ function Checkout({ seat, shift, saved, currency }: { currency: string; seat: Se
             });
           }}
         >
-          {seat.tickets.some((t) => t.linked) && (
+          <p className="text-sm text-slate-600">
+            Enter the registered number on each matching ticket. Payment counts as one visit per member.
+          </p>
+          {members.length > 0 && (
             <>
               <label>
-                Optional reward
+                Reward code instead of visit discount
                 <select
                   className={field}
                   value={ticket}
@@ -109,12 +153,10 @@ function Checkout({ seat, shift, saved, currency }: { currency: string; seat: Se
                     set(undefined);
                   }}
                 >
-                  <option value="">No reward</option>
-                  {seat.tickets
-                    .filter((t) => t.linked)
-                    .map((t) => (
+                  <option value="">Automatic visit discount</option>
+                  {members.map((t) => (
                       <option key={t.id} value={t.id}>
-                        #{t.orderNumber} · {t.guest}
+                        #{t.orderNumber} · {t.guest ?? 'Member'}
                       </option>
                     ))}
                 </select>
@@ -145,6 +187,12 @@ function Checkout({ seat, shift, saved, currency }: { currency: string; seat: Se
       </div>
       {quote && (
         <>
+          {Object.keys(quote.guests ?? {}).length > 0 && (
+            <div role="status" className="space-y-1 text-sm print:hidden">
+              <strong>Confirm the member before taking payment</strong>
+              {Object.entries(quote.guests).map(([number, name]) => <p key={number}>#{number} &middot; {name}</p>)}
+            </div>
+          )}
           <Slip receipt={quote.receipt} />
           {ready && shift && (
             <form

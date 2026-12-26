@@ -41,9 +41,10 @@ public sealed class InsightsService(ApplicationDbContext db, NotificationService
         var refunds = bills.Where(b => b.RefundedUtc >= start && b.RefundedUtc < end).Sum(b => b.Cash + b.Card);
         var redeemed = await db.CustomerRewards.Where(x => x.Status == RewardStatus.Redeemed && x.RedeemedAtUtc >= start && x.RedeemedAtUtc < end)
             .Select(x => new { x.CustomerId, At = x.RedeemedAtUtc!.Value }).ToListAsync();
-        var visits = paid.Where(x => x.CustomerId.HasValue).Select(x => (Id:x.CustomerId!.Value,x.At))
-            .Concat(redeemed.Select(x => (Id:x.CustomerId,x.At)));
-        var returning = visits.GroupBy(x => x.Id).Count(g => g.Select(x => NotificationService.Local(r,x.At).Date).Distinct().Take(2).Count() == 2);
+        var visits = await db.Orders.Where(o => o.CustomerId.HasValue && o.PaidUtc < end && o.RefundedUtc == null)
+            .Select(o => new { Customer = o.CustomerId!.Value, Visit = o.SeatingId ?? o.Id, o.PaidUtc }).ToListAsync(ct);
+        var returning = visits.GroupBy(x => x.Customer)
+            .Count(g => g.Any(x => x.PaidUtc >= start) && g.Select(x => x.Visit).Distinct().Take(2).Count() == 2);
         var logs = db.NotificationLogs.Where(x => x.CreatedAtUtc >= start && x.CreatedAtUtc < end);
         var window = start.AddDays(-r.AttributionDays);
         var sent = (await db.NotificationLogs.Where(x => x.SentAtUtc >= window && x.SentAtUtc < end &&

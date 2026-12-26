@@ -36,6 +36,7 @@ public sealed class CustomerService : ICustomerService
             normalizedSize,
             cancellationToken);
 
+        var paid = await _customerRepository.PaidVisitsAsync(items.Select(c => c.Id).ToArray(), cancellationToken);
         var dtos = items.Select(c =>
         {
             var latestSms = c.Consents
@@ -57,7 +58,7 @@ public sealed class CustomerService : ICustomerService
                 c.Source,
                 c.FirstSeenAtUtc,
                 c.LastSeenAtUtc,
-                c.Visits.Count,
+                paid[c.Id].Count(),
                 latestSms,
                 latestEmail);
         }).ToList();
@@ -73,6 +74,7 @@ public sealed class CustomerService : ICustomerService
         var customer = await _customerRepository.GetByIdWithDetailsAsync(id, cancellationToken)
                        ?? throw new NotFoundException("Customer not found.");
 
+        var paid = await _customerRepository.PaidVisitsAsync([id], cancellationToken);
         return new CustomerDetailDto(
             customer.Id,
             customer.Name,
@@ -93,16 +95,7 @@ public sealed class CustomerService : ICustomerService
                     c.ConsentTextShown,
                     c.Source))
                 .ToList(),
-            customer.Visits
-                .OrderByDescending(v => v.VisitedAtUtc)
-                .Select(v => new CustomerVisitDto(
-                    v.Id,
-                    v.RestaurantBranchId,
-                    v.Branch?.Name ?? string.Empty,
-                    v.RestaurantTableId,
-                    v.Table?.Label,
-                    v.VisitedAtUtc))
-                .ToList(),
+            paid[id].ToList(),
             customer.Rewards
                 .OrderByDescending(r => r.IssuedAtUtc)
                 .Select(r => new CustomerRewardDto(

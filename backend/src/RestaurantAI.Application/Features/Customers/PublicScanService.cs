@@ -81,25 +81,13 @@ public sealed class PublicScanService : IPublicScanService
             !await _verification.Verify(table, normalizedPhone, request.VerificationCode, cancellationToken)))
             throw new DomainException("Enter a valid verification code before claiming your offer.");
 
-        var customer = await _customerRepository.GetByPhoneAsync(normalizedPhone, cancellationToken);
-        var bonus = customer == null ? table.SignupBonus : 0;
-        if (customer is null)
-        {
-            customer = new Customer(
-                table.TenantId,
-                name,
-                normalizedPhone,
-                normalizedEmail,
-                birthday,
-                CustomerSource.Qr,
-                utcNow);
-            await _customerRepository.AddCustomerAsync(customer, cancellationToken);
-            if (bonus > 0) _customerRepository.AddSignupCredit(customer, bonus);
-        }
-        else
-        {
-            customer.UpdateProfile(name, normalizedEmail, birthday, utcNow);
-        }
+        if (await _customerRepository.IsRegisteredAsync(normalizedPhone, normalizedEmail, cancellationToken))
+            throw new ConflictException("That phone number or email is already registered. Give your registered phone number to the cashier when you pay.");
+
+        var bonus = table.SignupBonus;
+        var customer = new Customer(table.TenantId, name, normalizedPhone, normalizedEmail, birthday, CustomerSource.Qr, utcNow);
+        await _customerRepository.AddCustomerAsync(customer, cancellationToken);
+        if (bonus > 0) _customerRepository.AddSignupCredit(customer, bonus);
 
         var visit = new CustomerVisit(
             table.TenantId,

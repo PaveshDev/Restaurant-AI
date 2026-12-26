@@ -12,7 +12,7 @@ namespace RestaurantAI.Infrastructure.Services;
 
 public sealed partial class DiningService(ApplicationDbContext db, NotificationService messages,
     RequestIdentity identity, ITenantContext scope, IQrTenantResolver resolver, IMenuService menu,
-    IOrderRepository repo, IOrderNotifier notifier, LoyaltyService loyalty)
+    IOrderRepository repo, IOrderNotifier notifier, LoyaltyService loyalty, IPhoneNumberNormalizer phones)
 {
     Guid Actor => identity.Actor;
     CancellationToken Ct => identity.Cancellation;

@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 using RestaurantAI.Application.Features.Notifications;
+using RestaurantAI.Application.Features.Customers;
 using RestaurantAI.Application.Interfaces;
 using RestaurantAI.Domain.Entities;
 using RestaurantAI.Domain.Enums;
@@ -194,24 +195,31 @@ public sealed class NotificationService(ApplicationDbContext db, ITenantContext 
                 NotificationKind.PointsEarned => true,
                 _ => r.RequirePhoneVerification
             };
+            // Only the requested reward email can use the new signup disclosure.
+            // Earlier registrations and all campaigns retain their original consent rules.
+            var welcome = direct == null && message.Kind == NotificationKind.Welcome &&
+                message.Channel == ConsentType.MarketingEmail && customer != null;
+            var requested = welcome && await db.CustomerConsents.AnyAsync(c =>
+                c.CustomerId == message.CustomerId && c.ConsentType == ConsentType.TransactionalMessages &&
+                c.ConsentTextVersion == ConsentTexts.Version && c.Granted, ct);
             var consent = customer == null ? direct?.Consent == true :
-                await Granted(customer.Id, otp ? ConsentType.TransactionalMessages : message.Channel, ct);
+                await Granted(customer.Id, otp || requested ? ConsentType.TransactionalMessages : message.Channel, ct);
             // The sandbox gate above already matched the exact address for this channel.
             var allowed = address != null && (SandboxWelcomeOnly || DryRun || Allowed(address) ||
                 (environment.IsProduction() && direct?.Test != true));
-            var block = policy.Block(new Gate(enabled, consent, suppressed, otp, Local(r, Now).Hour,
+            var block = policy.Block(new Gate(enabled, consent, suppressed, otp || welcome, Local(r, Now).Hour,
                 r.QuietStart, r.QuietEnd, weekly, r.WeeklyCap, isSms ? usage.Sms : usage.Email,
                 isSms ? usage.SmsLimit : usage.EmailLimit, isSms ? rendered.Segments : 1, allowed));
             var reason = invalid ?? (string.IsNullOrWhiteSpace(address) ? "no_recipient" : block);
             if (isSms && !config.GetValue("BREVO_SMS_ENABLED", true)) reason = "sms_disabled";
-            if (!await db.Tenants.AnyAsync(t => t.Id == message.TenantId &&
-                (t.Status == TenantStatus.Active || t.Status == TenantStatus.Trial), ct)) reason = "tenant_inactive";
-            if (direct == null && (otp || message.CustomerId == null)) reason = "missing_context";
-            if (reason == "quiet_hours" && message.Kind == NotificationKind.Welcome && direct == null)
+            if (isSms && reason == "quiet_hours" && message.Kind == NotificationKind.Welcome && direct == null)
             {
                 message.Reschedule(Now.AddMinutes(15));
                 return (message, log);
             }
+            if (!await db.Tenants.AnyAsync(t => t.Id == message.TenantId &&
+                (t.Status == TenantStatus.Active || t.Status == TenantStatus.Trial), ct)) reason = "tenant_inactive";
+            if (direct == null && (otp || message.CustomerId == null)) reason = "missing_context";
             if (direct == null && isSms && Templates.IsMarketingSms(message.Kind) && address != null &&
                 (reason == null || reason == "quiet_hours") && !NotificationCalendar.SmsOpen(r,address,Now))
             {

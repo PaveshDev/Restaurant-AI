@@ -5,7 +5,7 @@ namespace RestaurantAI.Application.Features.Customers;
 
 public static class ConsentTexts
 {
-    public const string Version = "v1.0";
+    public const string Version = "v1.1";
 
     public const string MarketingSmsText =
         "Yes, send me occasional SMS offers, birthday treats, and restaurant updates. Message & data rates may apply. Reply STOP to opt out.";
@@ -14,7 +14,7 @@ public static class ConsentTexts
         "Yes, send me email offers, seasonal menu news, and birthday rewards. Unsubscribe anytime.";
 
     public const string TransactionalText =
-        "By claiming this offer, you agree that we store your contact details to issue and display your welcome reward code.";
+        "By joining, you agree to store your details and receive one welcome email with your reward code. Future offers are optional.";
 }
 
 public sealed record PublicScanInfoDto(

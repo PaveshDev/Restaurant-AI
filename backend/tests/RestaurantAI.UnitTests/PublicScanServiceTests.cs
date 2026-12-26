@@ -52,7 +52,7 @@ public sealed class PublicScanServiceTests
     }
 
     [Fact]
-    public async Task SignupAsync_DuplicatePhone_ReusesCustomerAppendsConsentAndDoesNotIssueSecondReward()
+    public async Task SignupAsync_DuplicateContact_DoesNotOverwriteProfileOrIssueRewards()
     {
         var harness = CreateHarness(validDays: 21);
         var first = await harness.Service.SignupAsync(
@@ -60,22 +60,15 @@ public sealed class PublicScanServiceTests
             new PublicSignupRequest("Mary J", "+94771234567", "mary@example.com", new DateOnly(1995, 5, 10), false, false),
             "198.51.100.1");
 
-        var second = await harness.Service.SignupAsync(
-            harness.Token,
-            new PublicSignupRequest("Mary Johnson", "077-123-4567", "mary.new@example.com", new DateOnly(1995, 5, 10), true, true),
-            "198.51.100.2");
-
         Assert.True(first.RewardIssued);
-        Assert.False(second.RewardIssued);
-        Assert.True(second.AlreadyClaimed);
-        Assert.Equal(first.RewardCode, second.RewardCode);
-        Assert.Equal(first.ExpiresAtUtc, second.ExpiresAtUtc);
-
+        foreach (var (phone,email) in new[] { ("077-123-4567","mary.new@example.com"), ("0771234568","MARY@example.com") })
+            await Assert.ThrowsAsync<ConflictException>(() => harness.Service.SignupAsync(harness.Token,
+                new PublicSignupRequest("Changed", phone, email, new DateOnly(1995, 5, 10), true, true), "198.51.100.2"));
         var customer = Assert.Single(harness.CustomerRepo.Customers);
-        Assert.Equal("Mary Johnson", customer.Name);
-        Assert.Equal("mary.new@example.com", customer.Email);
-        Assert.Equal(2, harness.CustomerRepo.Visits.Count);
-        Assert.Equal(6, harness.CustomerRepo.Consents.Count);
+        Assert.Equal("Mary J", customer.Name);
+        Assert.Equal("mary@example.com", customer.Email);
+        Assert.Single(harness.CustomerRepo.Visits);
+        Assert.Equal(3, harness.CustomerRepo.Consents.Count);
         Assert.Single(harness.RewardRepo.Rewards);
         Assert.Equal(1, harness.NotificationScheduler.CallCount);
     }
@@ -193,6 +186,7 @@ public sealed class PublicScanServiceTests
 
     private sealed class InMemoryCustomerRepository : ICustomerRepository
     {
+        public Task<ILookup<Guid, CustomerVisitDto>> PaidVisitsAsync(Guid[] ids, CancellationToken cancellationToken) => Task.FromResult(Array.Empty<CustomerVisitDto>().ToLookup(v => v.Id));
         public void AddSignupCredit(Customer customer, int bonus) => throw new InvalidOperationException("Unexpected bonus.");
         public List<Customer> Customers { get; } = [];
         public List<CustomerConsent> Consents { get; } = [];
@@ -204,8 +198,8 @@ public sealed class PublicScanServiceTests
         public Task<Customer?> GetByIdWithDetailsAsync(Guid id, CancellationToken cancellationToken = default) =>
             Task.FromResult(Customers.FirstOrDefault(c => c.Id == id));
 
-        public Task<Customer?> GetByPhoneAsync(string normalizedPhone, CancellationToken cancellationToken = default) =>
-            Task.FromResult(Customers.FirstOrDefault(c => c.Phone == normalizedPhone));
+        public Task<bool> IsRegisteredAsync(string normalizedPhone, string normalizedEmail, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Customers.Any(c => c.Phone == normalizedPhone || c.Email == normalizedEmail));
 
         public Task AddCustomerAsync(Customer customer, CancellationToken cancellationToken = default)
         {

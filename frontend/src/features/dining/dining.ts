@@ -49,6 +49,7 @@ export type Receipt = {
   table: string;
   currency: string;
   offer?: string;
+  visits?: { tickets: number[]; visit: number; itemPercent: number; billPercent: number; discount: number }[];
   servicePercent: number;
   taxPercent: number;
   lines: { number: number; name: string; unitPrice: number; quantity: number }[];

@@ -76,7 +76,7 @@ export function CustomersPage() {
                       <th className="py-2 pr-4">Phone</th>
                       <th className="py-2 pr-4">Email</th>
                       <th className="py-2 pr-4">Marketing Consent</th>
-                      <th className="py-2 pr-4">Visits</th>
+                      <th className="py-2 pr-4">Paid visits</th>
                       <th className="py-2">Last Seen</th>
                     </tr>
                   </thead>
@@ -201,7 +201,7 @@ export function CustomersPage() {
 
                 <div className="space-y-2">
                   <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                    Visit Log
+                    Paid visits
                   </h4>
                   {detail.visits.map((v) => (
                     <div key={v.id} className="rounded-lg border border-slate-200 p-3 text-xs space-y-0.5">

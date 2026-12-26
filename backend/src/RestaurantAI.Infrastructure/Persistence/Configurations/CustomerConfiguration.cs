@@ -16,6 +16,7 @@ public sealed class CustomerConfiguration : IEntityTypeConfiguration<Customer>
         builder.Property(x => x.Email).HasMaxLength(254);
 
         builder.HasIndex(x => new { x.TenantId, x.Phone }).IsUnique();
+        builder.HasIndex(x => new { x.TenantId, x.Email }).IsUnique();
         builder.HasIndex(x => new { x.TenantId, x.Name });
     }
 }

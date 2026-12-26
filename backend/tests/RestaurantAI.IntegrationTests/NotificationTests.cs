@@ -48,7 +48,7 @@ public sealed partial class PublicScanAndIsolationIntegrationTests
         {
             var response = await diner.PostAsJsonAsync($"/api/public/scan/{seed.QrToken}/signup", new
             {
-                name = "Test Guest", phone, email, birthday = new DateOnly(2000, 4, 10), marketingEmailOptIn = true, marketingSmsOptIn = true
+                name = "Test Guest", phone, email, birthday = new DateOnly(2000, 4, 10), marketingEmailOptIn = !rollout, marketingSmsOptIn = true
             });
             response.EnsureSuccessStatusCode();
         }
@@ -57,7 +57,10 @@ public sealed partial class PublicScanAndIsolationIntegrationTests
         var tenant = scope.ServiceProvider.GetRequiredService<ITenantContext>();
         tenant.SetTenant(seed.TenantId);
         var restaurant = await db.Restaurants.SingleAsync();
-        restaurant.ConfigureMessaging(restaurant.Messaging() with { QuietStart = 0, QuietEnd = 0 });
+        var hour = NotificationService.Local(restaurant, DateTime.UtcNow).Hour;
+        restaurant.ConfigureMessaging(restaurant.Messaging() with { QuietStart = 0, QuietEnd = rollout ? 23 : 0 });
+        if (rollout && hour == 23)
+            restaurant.ConfigureMessaging(restaurant.Messaging() with { QuietStart = 22, QuietEnd = 6 });
         await db.SaveChangesAsync();
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?>
         {

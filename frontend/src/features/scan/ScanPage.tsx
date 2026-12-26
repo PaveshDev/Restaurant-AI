@@ -36,7 +36,6 @@ export function ScanPage({ embedded = false }: { embedded?: boolean }) {
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [birthday, setBirthday] = useState('');
-  const [marketingSmsOptIn, setMarketingSmsOptIn] = useState(false);
   const [marketingEmailOptIn, setMarketingEmailOptIn] = useState(false);
   const [clientError, setClientError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -68,7 +67,7 @@ export function ScanPage({ embedded = false }: { embedded?: boolean }) {
         ...(scanInfo?.requirePhoneVerification ? { verificationCode } : {}),
         email: email.trim(),
         birthday,
-        marketingSmsOptIn,
+        marketingSmsOptIn: false,
         marketingEmailOptIn,
       }),
     onSuccess: (response) => {
@@ -373,20 +372,7 @@ export function ScanPage({ embedded = false }: { embedded?: boolean }) {
               </div>
 
               <div className="space-y-3 rounded-xl bg-slate-50 border border-slate-200 p-3.5">
-                <p className="text-xs font-medium text-slate-700">
-                  Optional Marketing Preferences (not required for your reward)
-                </p>
-
-                <label className="flex items-start gap-2.5 text-xs text-slate-600 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={marketingSmsOptIn}
-                    onChange={(e) => setMarketingSmsOptIn(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 rounded border-slate-300"
-                  />
-                  <span>{scanInfo.marketingSmsConsentText}</span>
-                </label>
-
+                <p className="text-sm text-slate-800">We email your welcome code when you join. Already a member? Give your registered phone number to the cashier at payment.</p>
                 <label className="flex items-start gap-2.5 text-xs text-slate-600 cursor-pointer">
                   <input
                     type="checkbox"

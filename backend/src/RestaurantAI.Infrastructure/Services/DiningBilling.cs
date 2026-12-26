@@ -11,12 +11,15 @@ public sealed partial class DiningService
     public record Rates(decimal Service, decimal Tax);
     public record Rule(string Title, decimal Percent, Guid? FreeItem);
     public record Drawer(decimal Amount, Guid? ShiftId);
-    public record Selection(Guid? Ticket, string? Code);
+    public record Selection(Guid? Ticket, string? Code, Dictionary<Guid, string>? Phones = null);
+    public record MemberVisit(int[] Tickets, int Visit, int ItemPercent, int BillPercent, decimal Discount);
+    record Priced(Receipt Receipt, CustomerReward? Reward, string Version, Dictionary<Guid, decimal> Discounts,
+        Dictionary<int, string> Guests);
     public record Tender(Selection Selection, Guid ShiftId, string Version, decimal Cash, decimal Card);
     public record Refund(string Reason, Guid ShiftId);
     public record ReceiptLine(int Number, string Name, decimal UnitPrice, int Quantity);
     public record Receipt(string Restaurant, string Table, string Currency, ReceiptLine[] Lines,
-        string? Offer, decimal ServicePercent, decimal TaxPercent, Charges Amounts);
+        string? Offer, decimal ServicePercent, decimal TaxPercent, Charges Amounts, MemberVisit[]? Visits = null);
     static void Amount(decimal amount)
     {
         if (amount < 0 || amount > 999999999 || Charges.Round(amount) != amount)
@@ -91,11 +94,25 @@ public sealed partial class DiningService
         };
     }
 
-    async Task<(Receipt Receipt, CustomerReward? Reward, string Version)> Price(List<Order> orders, Selection input)
+    async Task<Priced> Price(List<Order> orders, Selection input)
     {
         if (orders.Count == 0 || orders.Any(o => o.PaidUtc != null)) throw new ConflictException("Check outstanding tickets.");
         var r = await messages.RestaurantAsync(Ct);
         if (orders.Any(x => x.Currency != r.Currency)) throw new DomainException("Mixed currencies cannot be combined.");
+        foreach (var (ticketId, raw) in input.Phones ?? [])
+        {
+            var ticket = orders.SingleOrDefault(o => o.Id == ticketId);
+            if (ticket == null || ticket.CustomerId != null)
+                throw new ConflictException("This ticket has changed. Check the customer and review again.");
+            var phone = phones.NormalizeToE164(raw, r.DefaultCountryCode);
+            var member = await db.Customers.SingleOrDefaultAsync(c => c.Phone == phone && !c.Anonymised, Ct)
+                ?? throw new DomainException($"No member found for ticket #{ticket.OrderNumber}. Check the number or clear it for a guest.");
+            ticket.Attach(member.Id);
+            ticket.LinkedBy = Actor;
+        }
+        var discounts = orders.ToDictionary(o => o.Id, _ => 0m);
+        var visits = new List<MemberVisit>();
+        var guests = new Dictionary<int, string>();
         CustomerReward? reward = null;
         decimal discount = 0;
         if (!string.IsNullOrWhiteSpace(input.Code))
@@ -113,14 +130,39 @@ public sealed partial class DiningService
                 : Charges.Round(ticket.Total * rule.Percent / 100);
             if (discount <= 0) throw new DomainException("This offer has no eligible discount on that ticket.");
         }
+        if (reward != null) discounts[input.Ticket!.Value] = discount;
+        foreach (var group in orders.Where(o => o.CustomerId.HasValue).GroupBy(o => o.CustomerId!.Value))
+        {
+            var name = await db.Customers.Where(c => c.Id == group.Key && !c.Anonymised).Select(c => c.Name).SingleAsync(Ct);
+            foreach (var ticket in group) guests[ticket.OrderNumber] = name;
+            var visit = 1 + await db.Orders.Where(o => o.CustomerId == group.Key && o.PaidUtc != null && o.RefundedUtc == null)
+                .Select(o => o.SeatingId ?? o.Id).Distinct().CountAsync(Ct);
+            var tier = reward?.CustomerId == group.Key ? default : VisitDiscount.ForVisit(visit);
+            // Cumulative rounding keeps the sum of ticket discounts equal to the member's bill discount.
+            decimal basis = 0, saved = 0;
+            foreach (var ticket in group.OrderBy(o => o.Id))
+            {
+                var items = ticket.Items.Sum(i => tier.PerUnit(i.UnitPrice) * i.Quantity);
+                var prior = tier.OnBill(basis);
+                basis += ticket.Total - items;
+                var ticketDiscount = items + tier.OnBill(basis) - prior;
+                discounts[ticket.Id] += ticketDiscount;
+                saved += ticketDiscount;
+            }
+            visits.Add(new(group.Select(o => o.OrderNumber).ToArray(), visit, tier.ItemPercent, tier.BillPercent, saved));
+            discount += saved;
+        }
+        var offer = reward?.Title;
+        if (visits.Any(v => v.Discount > 0))
+            offer = offer == null ? "Visit discount" : offer + " + visit discounts";
         var amounts = Charges.Calculate(orders.Sum(o => o.Total), discount, r.ServicePercent, r.TaxPercent);
         var receipt = new Receipt(r.Name, orders[0].TableLabel, r.Currency,
             orders.SelectMany(o => o.Items.OrderBy(i => i.Id).Select(i =>
                 new ReceiptLine(o.OrderNumber, i.Name, i.UnitPrice, i.Quantity))).ToArray(),
-            reward?.Title, r.ServicePercent, r.TaxPercent, amounts);
+            offer, r.ServicePercent, r.TaxPercent, amounts, visits.ToArray());
         var version = JsonSerializer.Serialize(new { receipt, input.Ticket, reward = reward?.Id,
             tickets = orders.Select(o => new { o.Id, o.CustomerId, o.Status }) });
-        return (receipt, reward, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(version))));
+        return new Priced(receipt, reward, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(version))), discounts, guests);
     }
 
     public async Task<object> Quote(Guid id, Selection input)
@@ -128,7 +170,7 @@ public sealed partial class DiningService
         await RequireCashier();
         await Seat(id);
         var quote = await Price(await Tickets(id).ToListAsync(Ct), input);
-        return new { quote.Receipt, quote.Version };
+        return new { quote.Receipt, quote.Version, quote.Guests };
     }
 
     async Task RequireShift(Guid id)
@@ -159,7 +201,7 @@ public sealed partial class DiningService
         }
         foreach (var order in orders)
         {
-            var basis = order.Total - (input.Selection.Ticket == order.Id ? quote.Receipt.Amounts.Discount : 0);
+            var basis = order.Total - quote.Discounts[order.Id];
             await loyalty.Credit(order, basis);
             if (order.Status == OrderStatus.Served) order.Change(OrderStatus.Completed, Actor);
             // Make a newly created account visible to the next round in this transaction.
