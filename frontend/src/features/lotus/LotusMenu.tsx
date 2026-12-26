@@ -7,6 +7,7 @@ import { money } from '../orders/orderClient';
 import { DishPhoto } from '../menu/DishPhoto';
 import { ScanPage } from '../scan/ScanPage';
 import photos from './photos.json';
+import originals from '@/menu-images.json';
 import './lotus.css';
 
 type Props = {
@@ -119,7 +120,15 @@ const itemVariants: Variants = {
 };
 
 type PhotoKey = keyof typeof photos;
+// Only the original full-frame photos need their matching transparent versions.
+const cutouts = new Map<string, string>(
+  (['vegetable-kottu', 'coconut-roti', 'fresh-lime-juice'] as const).map((key) => [originals[key], photos[key]]),
+);
+function menuPhoto(dish: Dish) {
+  return dish.imageUrl && (cutouts.get(dish.imageUrl) ?? dish.imageUrl);
+}
 const specials: { name: string; image: PhotoKey; accents: PhotoKey[]; colour: string }[] = [
+  { name: 'Chicken Kottu', image: 'chicken-kottu', accents: ['masalaChicken', 'carrot', 'onion', 'chilli', 'curryLeaves', 'lemon'], colour: '#823b21' },
   { name: 'Vegetable Kottu', image: 'vegetable-kottu', accents: ['carrot', 'curryLeaves', 'onion', 'chilli', 'carrot', 'curryLeaves'], colour: '#104937' },
   { name: 'Double Burger', image: 'burger', accents: ['tomato', 'leaf', 'cucum'], colour: '#884123' },
   { name: 'Coconut Roti', image: 'coconut-roti', accents: ['leaf', 'tomato', 'mint'], colour: '#883f22' },
@@ -153,7 +162,7 @@ function groupPortions<T extends Dish>(items: T[]) {
 const themes: Record<string, { colour: string; accents: PhotoKey[] }> = {
   Biryani: { colour: '#174b39', accents: ['mint', 'lemon', 'tomato'] },
   'Sawan Biriyani': { colour: '#743625', accents: ['lemon', 'mint', 'cucum'] },
-  'Burgers & Buns': { colour: '#89411e', accents: ['tomato', 'leaf', 'cucum'] },
+  'Burgers & bites': { colour: '#89411e', accents: ['tomato', 'leaf', 'cucum'] },
   Rice: { colour: '#18574c', accents: ['carrot', 'chilli', 'onion'] },
   'Curries & Breads': { colour: '#773229', accents: ['mint', 'tomato', 'leaf'] },
   'Chicken Sides': { colour: '#80411f', accents: ['masalaChicken', 'chilli', 'curryLeaves', 'onion', 'lemon', 'chilli'] },
@@ -186,12 +195,13 @@ function Feature({ dishes }: { dishes: (Dish & { categoryName: string })[] }) {
   const [paused, setPaused] = useState(false);
   const classics = specials.flatMap((special) => {
     const dish = dishes.find((d) => d.name.trim().toLowerCase() === special.name.toLowerCase());
-    return dish ? [{ dish, ...special, src: photos[special.image] }] : [];
+    return dish ? [{ dish, ...special, src: menuPhoto(dish) || photos[special.image] }] : [];
   });
+  const classicIds = new Set(classics.map(({ dish }) => dish.id));
   // Alternate categories so the first few slides show a range of dishes.
   const collections = Object.entries(themes).map(([category, theme]) =>
     groupPortions(dishes.filter((d) => d.categoryName === category)).flatMap(([dish]) =>
-      dish.imageUrl?.includes('/restaurantai/lotus/')
+      dish.imageUrl && !classicIds.has(dish.id)
         ? [{ dish, colour: theme.colour, accents: floatingIngredients(dish, category), src: dish.imageUrl }]
         : [],
     ),
@@ -551,7 +561,7 @@ export function LotusMenu({
                 {groupPortions(c.items).map(([item, ...others]) => (
                   <article key={item.id}>
                     <div className="lg-photo-frame">
-                      <DishPhoto src={item.imageUrl} size={768} name={item.name} className={item.imageUrl?.includes('/restaurantai/lotus/') ? 'lg-photo lg-cutout' : 'lg-photo'} />
+                      <DishPhoto src={menuPhoto(item)} size={768} name={item.name} className="lg-photo" contain />
                     </div>
                     <div className="lg-card">
                       <h3>{item.name.replace(portionSuffix, '')}</h3>

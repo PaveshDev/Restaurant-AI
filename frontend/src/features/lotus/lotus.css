@@ -442,7 +442,9 @@
   width: 100%;
   height: auto;
   aspect-ratio: 1.45;
-  object-fit: cover;
+  background: #f1ecdd;
+  object-fit: contain;
+  padding: 12px;
 }
 .lg-card {
   padding: 21px;
@@ -745,11 +747,6 @@
 .lg-menu section > h3 {
   margin: 36px 0 16px;
   font-size: 32px;
-}
-.lg-grid .lg-cutout {
-  background: #f1ecdd;
-  object-fit: contain;
-  padding: 12px;
 }
 @media (min-width: 580px) and (max-width: 920px) {
   .lg-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
