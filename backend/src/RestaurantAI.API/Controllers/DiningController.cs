@@ -46,6 +46,8 @@ public sealed class DiningController(DiningService service) : ControllerBase
     [HttpPost("{id:guid}/bill-code")] public Task<object> ShowCode(Guid id) => service.ShowBillCode(id, Manager);
     [HttpPost("find-bill"), EnableRateLimiting("checkout")]
     public Task<object> Find(BillLookup input) => service.FindBill(input);
+    [HttpPost("{id:guid}/member-search"), EnableRateLimiting("member-search")]
+    public Task<object> Search(Guid id, MemberSearch input) => service.SearchMembers(id, input);
     [HttpPost("{id:guid}/enroll"), EnableRateLimiting("loyalty")]
     public Task<object> Enroll(Guid id, Enrollment input) => service.Enroll(id, input, HttpContext.Connection.RemoteIpAddress?.ToString());
     [HttpPost("{id:guid}/quote"), EnableRateLimiting("checkout")]

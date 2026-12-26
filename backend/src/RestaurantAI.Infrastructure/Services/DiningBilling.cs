@@ -49,6 +49,41 @@ public sealed partial class DiningService
         return new { seat.Id, seat.TableId, seat.RequestedUtc, quote.Receipt, quote.Version, quote.Guests };
     }
 
+    public record MemberSearch(string BillCode, string Prefix);
+
+    public async Task<object> SearchMembers(Guid id, MemberSearch input)
+    {
+        await RequireCashier();
+        await MatchBill(input.BillCode, id);
+        var prefix = input.Prefix.Trim().Replace(" ", "").Replace("-", "").Replace("(", "").Replace(")", "");
+        if (prefix.StartsWith("00", StringComparison.Ordinal)) prefix = "+" + prefix[2..];
+        var digits = prefix.StartsWith('+') ? prefix[1..] : prefix;
+        if (digits.Length is 0 or > 15 || !digits.All(char.IsAsciiDigit))
+            throw new DomainException("Enter a phone number.");
+
+        var region = phones.NormalizeCountryCode((await messages.RestaurantAsync(Ct)).DefaultCountryCode);
+        // Registered phones use E.164. For example, Sri Lanka's trunk zero represents +94.
+        var util = PhoneNumbers.PhoneNumberUtil.GetInstance();
+        var country = "+" + util.GetCountryCodeForRegion(region);
+        var trunk = util.GetNddPrefixForRegion(region, true) ?? "";
+        var local = !prefix.StartsWith('+');
+        var search = !local ? prefix : country + (digits.StartsWith(trunk, StringComparison.Ordinal)
+            ? digits[trunk.Length..] : digits);
+        string? complete = null;
+        try { complete = phones.NormalizeToE164(prefix, region); }
+        catch (DomainException) { /* A prefix is usually shorter than a valid number. */ }
+
+        var matches = await db.Customers.AsNoTracking()
+            .Where(c => !c.Anonymised && (c.Phone.StartsWith(search) || c.Phone == complete))
+            .OrderBy(c => c.Phone).Select(c => new { c.Name, c.Phone }).Take(8).ToListAsync(Ct);
+        return new
+        {
+            complete = complete != null,
+            matches = matches.Select(c => new { c.Name, phone = local && c.Phone.StartsWith(country, StringComparison.Ordinal)
+                ? trunk + c.Phone[country.Length..] : c.Phone })
+        };
+    }
+
     public record Enrollment(string BillCode, Guid Ticket, PublicSignupRequest Member, bool Consent);
 
     public async Task<object> Enroll(Guid id, Enrollment input, string? ip)

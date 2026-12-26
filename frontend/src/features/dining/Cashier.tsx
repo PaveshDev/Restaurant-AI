@@ -1,6 +1,7 @@
 import { PairGuest } from './PairGuest';
+import { MemberPhone } from './MemberPhone';
 import { problem } from '../loyalty/requests';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 import { action, field, money, panel } from '../orders/orderClient';
@@ -117,7 +118,12 @@ function Checkout({ seat, shift, saved, currency, billCode, initial }: { initial
   const [joined, setJoined] = useState('');
   const pay = useOperation<string>();
   const [phones, setPhones] = useState<Record<string, string>>({});
-  const members = seat.tickets.filter((t) => t.linked || phones[t.id]?.trim());
+  const [resolved, setResolved] = useState<Record<string, string>>({});
+  const completePhone = useCallback((id: string, phone: string) => {
+    setResolved((previous) => ({ ...previous, [id]: phone }));
+  }, []);
+  const incomplete = seat.tickets.some((t) => !t.linked && phones[t.id]?.trim() && phones[t.id].trim() !== resolved[t.id]);
+  const members = seat.tickets.filter((t) => t.linked || (resolved[t.id] && phones[t.id]?.trim() === resolved[t.id]));
   const selection = {
     billCode,
     ticket: ticket || null, code: code.trim(),
@@ -126,8 +132,8 @@ function Checkout({ seat, shift, saved, currency, billCode, initial }: { initial
   const body = JSON.stringify(selection);
   const key = JSON.stringify([seat.id, seat.tickets, body, revision]);
   const [result, update] = useState<{ key: string; data?: Quote; error?: string }>({ key, data: initial });
-  const pending = key !== result.key;
-  const quote = pending ? undefined : result.data;
+  const pending = !incomplete && key !== result.key;
+  const quote = pending || incomplete ? undefined : result.data;
   useEffect(() => {
     if (!pending) return;
     let active = true;
@@ -145,6 +151,7 @@ function Checkout({ seat, shift, saved, currency, billCode, initial }: { initial
     return () => { active = false; window.clearTimeout(timer); };
   }, [key, body, pending, seat.id]);
   function changePhone(id: string, value: string) {
+    if (phones[id]?.trim() !== value.trim()) completePhone(id, '');
     setPhones((previous) => ({ ...previous, [id]: value }));
     setJoined('');
     if (ticket === id) { choose(''); enter(''); }
@@ -168,19 +175,8 @@ function Checkout({ seat, shift, saved, currency, billCode, initial }: { initial
             <p className="text-slate-600">{t.items.map((item) => item.quantity + ' × ' + item.name).join(', ')}</p>
             {!t.linked && (
               <div className="mt-2 rounded-lg border border-slate-200 p-3">
-                <label className="block font-medium">
-                  Member phone for #{t.orderNumber}
-                  <input
-                    type="tel"
-                    autoComplete="off"
-                    className={field}
-                    placeholder="Optional for guests"
-                    maxLength={24}
-                    value={phones[t.id] ?? ''}
-                    disabled={pay.pending}
-                    onChange={(e) => changePhone(t.id, e.target.value)}
-                  />
-                </label>
+                <MemberPhone seatId={seat.id} billCode={billCode} ticket={t} value={phones[t.id] ?? ''}
+                  disabled={pay.pending} onChange={(value) => changePhone(t.id, value)} onComplete={completePhone} />
                 {quote?.missing?.includes(t.id) && <Enroll key={phones[t.id]} id={seat.id} billCode={billCode}
                   ticket={t.id} phone={phones[t.id].trim()} clear={() => changePhone(t.id, '')}
                   done={() => { setJoined('Registration complete for #' + t.orderNumber); refresh((n) => n + 1); }} />}
@@ -228,7 +224,7 @@ function Checkout({ seat, shift, saved, currency, billCode, initial }: { initial
             </>
           )}
           {pending && <p role="status">Updating bill...</p>}
-          {!pending && result.error && <p role="alert" className="text-red-800">{result.error} <button className="underline" onClick={() => refresh((n) => n + 1)}>Retry</button></p>}
+          {!pending && !incomplete && result.error && <p role="alert" className="text-red-800">{result.error} <button className="underline" onClick={() => refresh((n) => n + 1)}>Retry</button></p>}
           {ticket && !code.trim() && <p>Enter a reward code or choose automatic visit discount.</p>}
         </div>
         {!shift && <p>Open a shift below to take payment.</p>}

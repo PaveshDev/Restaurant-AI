@@ -77,6 +77,21 @@ public sealed partial class PublicScanAndIsolationIntegrationTests
                 Assert.Equal("Garden", match.GetProperty("receipt").GetProperty("table").GetString());
                 Assert.Equal(29m, match.GetProperty("receipt").GetProperty("amounts").GetProperty("total").GetDecimal());
                 Assert.Equal(selection.billCode, await RequestCode());
+                async Task<JsonElement> Search(string prefix)
+                {
+                    var result = await cashier.PostAsJsonAsync(path + "/member-search", new { selection.billCode, prefix });
+                    result.EnsureSuccessStatusCode();
+                    return await result.Content.ReadFromJsonAsync<JsonElement>();
+                }
+                var first = await Search("0");
+                Assert.False(first.GetProperty("complete").GetBoolean());
+                Assert.Equal("Member", first.GetProperty("matches")[0].GetProperty("name").GetString());
+                Assert.Equal(phone, first.GetProperty("matches")[0].GetProperty("phone").GetString());
+                Assert.Equal("+94771234567", (await Search("+94 77")).GetProperty("matches")[0].GetProperty("phone").GetString());
+                Assert.Empty((await Search("070")).GetProperty("matches").EnumerateArray());
+                Assert.True((await Search(phone)).GetProperty("complete").GetBoolean());
+                Assert.Equal(HttpStatusCode.Conflict, (await cashier.PostAsJsonAsync(path + "/member-search",
+                    new { billCode = "INVALID!", prefix = "0" })).StatusCode);
 
                 var newMember = signup with { phone = "0771234568", email = "new@example.test" };
                 var ticket = phones.Keys.Single();
@@ -93,6 +108,8 @@ public sealed partial class PublicScanAndIsolationIntegrationTests
                 var enrollment = new { selection.billCode, ticket, member = newMember, consent = true };
                 Assert.False((await cashier.PostAsJsonAsync(path + "/enroll", enrollment with { consent = false })).IsSuccessStatusCode);
                 (await cashier.PostAsJsonAsync(path + "/enroll", enrollment)).EnsureSuccessStatusCode();
+                Assert.Equal(2, (await Search("0771")).GetProperty("matches").GetArrayLength());
+                Assert.Single((await Search("0771234568")).GetProperty("matches").EnumerateArray());
                 Assert.Equal(HttpStatusCode.Conflict, (await cashier.PostAsJsonAsync(path + "/enroll", enrollment)).StatusCode);
                 var registered = await CheckPhone();
                 Assert.Equal(0, registered.GetProperty("missing").GetArrayLength());
