@@ -1,3 +1,4 @@
+import { useConfirmation } from '@/components/ui/useConfirmation';
 import { useState } from 'react';
 import { Settlement } from '../loyalty/Loyalty';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -47,6 +48,7 @@ function Pages({
 }
 
 function Ticket({ order, history }: { order: Order; history: boolean }) {
+  const { ask, dialog } = useConfirmation();
   const kitchen = useAuthStore((s) => s.user?.role === 'Kitchen');
   const client = useQueryClient();
   const change = useMutation({
@@ -58,6 +60,7 @@ function Ticket({ order, history }: { order: Order; history: boolean }) {
   const next = stages[stages.findIndex((s) => s === order.status) + 1];
   return (
     <article className={panel + ' text-sm break-words'}>
+      {dialog}
       <header className="flex flex-wrap items-baseline justify-between gap-1">
         <h3 className="font-bold">
           #{order.orderNumber} · {order.tableLabel}
@@ -113,10 +116,13 @@ function Ticket({ order, history }: { order: Order; history: boolean }) {
             <button
               className="text-red-800 underline"
               disabled={change.isPending}
-              onClick={() => {
-                const reason = window
-                  .prompt('Enter a reason for cancelling order #' + order.orderNumber)
-                  ?.trim();
+              onClick={async () => {
+                const reason = (await ask({
+                  title: 'Cancel order #' + order.orderNumber + '?',
+                  message: 'This removes the order from the kitchen queue. Enter the reason for cancellation.',
+                  details: [['Table', order.tableLabel]], input: 'reason', danger: true,
+                  action: 'Cancel order', back: 'Keep order',
+                }))?.reason;
                 if (reason) change.mutate({ status: 'Cancelled', reason });
               }}
             >

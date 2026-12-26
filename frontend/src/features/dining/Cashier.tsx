@@ -1,3 +1,4 @@
+import { useConfirmation } from '@/components/ui/useConfirmation';
 import { PairGuest } from './PairGuest';
 import { MemberPhone } from './MemberPhone';
 import { problem } from '../loyalty/requests';
@@ -110,6 +111,7 @@ function Enroll({ id, billCode, ticket, phone, done, clear }: {
 }
 
 function Checkout({ seat, shift, saved, currency, billCode, initial }: { initial: Quote; currency: string; seat: Seat; shift?: Shift; saved: (id: string) => void; billCode: string }) {
+  const { ask, dialog } = useConfirmation();
   const [ticket, choose] = useState('');
   const [code, enter] = useState('');
   const [cash, amount] = useState(String(initial.receipt.amounts.total));
@@ -162,6 +164,7 @@ function Checkout({ seat, shift, saved, currency, billCode, initial }: { initial
 
   return (
     <section className={panel + " grid gap-5 lg:grid-cols-2 lg:gap-8 print:block"}>
+      {dialog}
       <div className="lg:sticky lg:top-4 lg:self-start">
         <Slip receipt={quote?.receipt ?? initial.receipt} printable={!!quote?.version && (!ticket || !!code.trim())} />
       </div>
@@ -249,17 +252,20 @@ function Checkout({ seat, shift, saved, currency, billCode, initial }: { initial
           {ready && shift && quote.version && (!ticket || code.trim()) && (
             <form
               className="space-y-3 print:hidden"
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 e.preventDefault();
-                if (
-                  window.confirm(
-                    'Record payment received for ' +
-                      quote.receipt.table +
-                      ' · ' +
-                      money(due, quote.receipt.currency) +
-                      ' and close this visit?',
-                  )
-                )
+                if (await ask({
+                  title: 'Confirm payment',
+                  message: 'Check that payment has been received. This closes the entire table and records the visit.',
+                  details: [
+                    ['Table', quote.receipt.table],
+                    ['Cash', money(Number(cash), currency)],
+                    ['Card', money(Number(card), currency)],
+                  ],
+                  total: ['Total received', money(due, currency)],
+                  action: 'Record payment',
+                  back: 'Go back',
+                }))
                   pay.run(
                     seat.id + '/settle',
                     {
@@ -430,6 +436,7 @@ function Policies({ board: b, register: r }: { board: Board; register: Register 
 }
 
 export function Cashier({ board: b, seat, manager, billCode, initial }: { board: Board; seat?: Seat; manager: boolean; billCode?: string; initial?: Quote }) {
+  const { ask, dialog } = useConfirmation();
   const q = useQuery({
     queryKey: ['register', b.actor],
     queryFn: async () => (await apiClient.get<Register>('/dining/register')).data,
@@ -447,6 +454,7 @@ export function Cashier({ board: b, seat, manager, billCode, initial }: { board:
   const amount = (n: number) => money(n, b.currency);
   return (
     <div className="space-y-4">
+      {dialog}
       {sale ? (
         <section className={panel}>
           <button className={secondary + ' print:hidden'} onClick={() => view('')}>
@@ -457,14 +465,16 @@ export function Cashier({ board: b, seat, manager, billCode, initial }: { board:
           {manager && shift && !sale.refundedUtc && (
             <form
               className="space-y-2 print:hidden"
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 e.preventDefault();
                 const reason = new FormData(e.currentTarget).get('reason');
-                if (
-                  confirm(
-                    'Record a full refund against the original tenders and reverse available points? This does not send money.',
-                  )
-                )
+                if (await ask({
+                  title: 'Record full refund?',
+                  message: 'This reverses eligible points and records the original payment split. Return the money separately.',
+                  details: [['Table', sale.receipt.table], ['Reason', String(reason)]],
+                  total: ['Refund', amount(sale.cash + sale.card)],
+                  danger: true, action: 'Record refund',
+                }))
                   op.run('refund/' + sale.id, { shiftId: shift.id, reason });
               }}
             >
@@ -497,10 +507,16 @@ export function Cashier({ board: b, seat, manager, billCode, initial }: { board:
           </summary>
           <form
             className="shift-form mt-3"
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault();
               const n = Number(new FormData(e.currentTarget).get('amount'));
-              if (!shift || confirm('Close shift with variance ' + amount(n - shift.expected) + '?'))
+              if (!shift || await ask({
+                title: 'Close shift?',
+                message: 'Check the counted cash before closing the register.',
+                details: [['Expected cash', amount(shift.expected)], ['Counted cash', amount(n)]],
+                total: [n < shift.expected ? 'Shortage' : n > shift.expected ? 'Overage' : 'Difference', amount(Math.abs(n - shift.expected))],
+                action: 'Close shift',
+              }))
                 op.run('drawer', { amount: n, shiftId: shift?.id });
             }}
           >

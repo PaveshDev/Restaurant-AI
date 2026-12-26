@@ -1,3 +1,4 @@
+import { useConfirmation } from '@/components/ui/useConfirmation';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useParams } from 'react-router-dom';
@@ -103,6 +104,7 @@ function Experience({
 }
 
 export function Tracking() {
+  const { ask, dialog } = useConfirmation();
   const { trackingToken = '' } = useParams();
   const path = '/public/orders/' + encodeURIComponent(trackingToken);
   const client = useQueryClient();
@@ -132,6 +134,7 @@ export function Tracking() {
   const served = order.status === 'Served' || order.status === 'Completed';
   return (
     <main className="mx-auto max-w-xl space-y-4 p-4 text-slate-900">
+      {dialog}
       <header className="flex items-center justify-between">
         <div>
           <p className="text-sm">{order.tableLabel}</p>
@@ -174,8 +177,13 @@ export function Tracking() {
           <button
             className="text-sm text-red-800 underline"
             disabled={cancel.isPending}
-            onClick={() => {
-              if (window.confirm('Cancel this order?')) cancel.mutate();
+            onClick={async () => {
+              if (await ask({
+                title: 'Cancel order #' + order.orderNumber + '?',
+                message: 'This cancels the entire order. If you change your mind, you’ll need to order again.',
+                details: [['Order total', money(order.total, order.currency)]],
+                action: 'Cancel order', back: 'Keep order', danger: true,
+              })) cancel.mutate();
             }}
           >
             Cancel order

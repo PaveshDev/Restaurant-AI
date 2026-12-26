@@ -1,3 +1,4 @@
+import { useConfirmation } from '@/components/ui/useConfirmation';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { StaffLayout } from '@/components/layout/StaffLayout';
@@ -48,6 +49,7 @@ function RoleOptions() {
 }
 
 export function Staff() {
+  const { ask, dialog } = useConfirmation();
   const [invite, setInvite] = useState(false);
   const create = useMutation({
     mutationFn: async (element: HTMLFormElement) => {
@@ -73,6 +75,7 @@ export function Staff() {
   });
   return (
     <StaffLayout>
+      {dialog}
       <div className="space-y-4">
         <h1 className="text-xl font-semibold">Staff accounts</h1>
         <form
@@ -151,8 +154,12 @@ export function Staff() {
             <button
               className="underline"
               disabled={change.isPending}
-              onClick={() => {
-                if (confirm('Disable access and cancel outstanding links?'))
+              onClick={async () => {
+                if (await ask({
+                  title: 'Deactivate staff member?',
+                  message: 'This disables account access and cancels outstanding invitation links.',
+                  details: [['Account', m.email]], danger: true, action: 'Deactivate',
+                }))
                   change.mutate({ ...m, role: 'Inactive' });
               }}
             >

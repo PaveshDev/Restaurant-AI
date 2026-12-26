@@ -1,0 +1,41 @@
+dialog.confirmation {
+  --accent: var(--staff-green, #103e35);
+  --tint: #e8f4ef;
+  margin: auto;
+  padding: 0;
+  width: min(28rem, calc(100% - 2rem));
+  max-height: calc(100dvh - 2rem);
+  border: 0;
+  border-radius: 16px;
+  color: #1b302b;
+  background: #fff;
+  box-shadow: 0 18px 64px #061e1833;
+  overscroll-behavior: contain;
+  text-align: left;
+  font: 400 0.9375rem/1.5 system-ui, sans-serif;
+}
+.confirmation[data-danger] { --accent: #a62e27; --tint: #fcece9; }
+.confirmation::backdrop { background: rgb(8 27 22 / 55%); }
+body:has(.confirmation[open]) { overflow: hidden; }
+.confirmation form { display: grid; gap: 16px; padding: clamp(18px, 5vw, 28px); }
+.confirmation-heading { display: flex; align-items: center; gap: 12px; }
+.confirmation-heading svg { width: 44px; padding: 10px; flex: none; color: var(--accent); background: var(--tint); border-radius: 12px; }
+.confirmation .confirmation-heading h2 { margin: 0; font-size: 1.25rem; font-weight: 700; line-height: 1.25; }
+.confirmation p, .confirmation dt { color: #52605c; }
+.confirmation dl { display: grid; gap: 10px; background: #f5f8f6; border: 1px solid #dfe7e2; border-radius: 10px; padding: 16px; }
+.confirmation dl div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
+.confirmation dd { text-align: right; margin-left: auto; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; font-weight: 600; }
+.confirmation-total { align-items: baseline; border-top: 1px solid #d7e1da; padding-top: 10px; }
+.confirmation-total dt { color: inherit; font-weight: 600; }
+.confirmation-total dd { color: var(--accent); font-size: 1.125rem; }
+.confirmation label { font-weight: 600; }
+.confirmation :is(input, textarea) { display: block; width: 100%; padding: 10px; margin-top: 6px; border-radius: 8px; border: 1px solid #a7b6ae; font-size: 1rem; font-weight: 400; }
+.confirmation-actions { display: flex; gap: 10px; margin-top: 4px; }
+.confirmation-actions button { min-height: 46px; padding: 10px 16px; cursor: pointer; font-weight: 600; border: 1px solid #c9d4cd; border-radius: 9px; flex: 1; }
+.confirmation-actions button[type=submit] { background: var(--accent); color: white; border-color: transparent; flex: 1.65; }
+.confirmation-actions button:disabled { opacity: 0.55; cursor: not-allowed; }
+.confirmation-actions button:hover:enabled { box-shadow: inset 0 0 0 99px #0000000c; }
+.confirmation :focus-visible { outline: 3px solid #ae7b2c; outline-offset: 2px; }
+@media (max-width: 410px) {
+  .confirmation-actions { flex-direction: column; }
+}

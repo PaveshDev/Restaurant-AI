@@ -1,3 +1,4 @@
+import { useConfirmation } from '@/components/ui/useConfirmation';
 import { Link } from 'react-router-dom';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -38,6 +39,7 @@ const labels: Record<string, string> = {
 };
 
 export function Settlement({ order }: { order: Order }) {
+  const { ask, dialog } = useConfirmation();
   const client = useQueryClient();
   const [phone, setPhone] = useState('');
   const [linked, setLinked] = useState('');
@@ -66,6 +68,7 @@ export function Settlement({ order }: { order: Order }) {
       <summary className="cursor-pointer font-medium">
         Settlement · {money(order.total, order.currency)}
       </summary>
+      {dialog}
       <div className="space-y-3 pt-3">
         {linked ? (
           <p>Linked to {linked}</p>
@@ -94,8 +97,14 @@ export function Settlement({ order }: { order: Order }) {
         <button
           className={action}
           disabled={change.isPending || !!phone}
-          onClick={() => {
-            if (confirm('Confirm payment at the till for order #' + order.orderNumber + '?'))
+          onClick={async () => {
+            if (await ask({
+              title: 'Confirm payment',
+              message: 'Only mark this order paid once the cashier has received payment.',
+              details: [['Order', '#' + order.orderNumber]],
+              total: ['Total received', money(order.total, order.currency)],
+              action: 'Mark as paid',
+            }))
               change.mutate(false);
           }}
         >
@@ -108,6 +117,7 @@ export function Settlement({ order }: { order: Order }) {
 }
 
 export function Loyalty() {
+  const { ask, dialog } = useConfirmation();
   const user = useAuthStore((s) => s.user);
   const manage = ['RestaurantOwner', 'RestaurantManager'].includes(user?.role ?? '');
   const [phone, setPhone] = useState(false);
@@ -203,6 +213,7 @@ export function Loyalty() {
   }
   return (
     <StaffLayout>
+      {dialog}
       <fieldset disabled={work.isPending} className="min-w-0 space-y-5 text-sm">
         <h2 className="text-xl font-semibold">Rewards & loyalty</h2>
         <form
@@ -316,8 +327,13 @@ export function Loyalty() {
                   {r.status === 'Active' && (
                     <button
                       className={action}
-                      onClick={() => {
-                        if (confirm('Redeem ' + r.title + '?'))
+                      onClick={async () => {
+                        if (await ask({
+                          title: 'Redeem reward?',
+                          message: 'This reward will be marked as used.',
+                          details: [['Member', guest.name], ['Reward', r.title]],
+                          action: 'Redeem reward',
+                        }))
                           post(
                             'rewards/' + r.id + '/redeem',
                             { branchId: branch || null, orderId: order || null },
@@ -331,8 +347,12 @@ export function Loyalty() {
                   {r.status === 'Redeemed' && user?.role === 'RestaurantManager' && (
                     <button
                       className="underline"
-                      onClick={() => {
-                        const reason = prompt('Reason for voiding this redemption');
+                      onClick={async () => {
+                        const reason = (await ask({
+                          title: 'Void redemption?', message: 'Explain why this redemption should be voided.',
+                          details: [['Member', guest.name], ['Reward', r.title]],
+                          input: 'reason', danger: true, action: 'Void redemption',
+                        }))?.reason;
                         if (reason) post('rewards/' + r.id + '/void', { reason });
                       }}
                     >
@@ -353,8 +373,12 @@ export function Loyalty() {
                     !guest.ledger.some((t) => t.reference === x.id) && (
                       <button
                         className="underline"
-                        onClick={() => {
-                          const reason = prompt('Reason for reversal');
+                        onClick={async () => {
+                          const reason = (await ask({
+                            title: 'Reverse points?', message: 'This undoes the points change and keeps a record of the reversal.',
+                            details: [['Member', guest.name], ['Original entry', x.reason], ['Points change', String(-x.delta)]],
+                            input: 'reason', danger: true, action: 'Reverse points',
+                          }))?.reason;
                           if (reason) post('ledger/' + x.id + '/reverse', { reason });
                         }}
                       >
@@ -376,8 +400,12 @@ export function Loyalty() {
                     key={i.id}
                     className={action + ' w-full'}
                     disabled={guest.balance < i.cost}
-                    onClick={() => {
-                      if (confirm('Spend ' + i.cost + ' points?'))
+                    onClick={async () => {
+                      if (await ask({
+                        title: 'Exchange points?', message: 'This deducts points from the member balance.',
+                        details: [['Member', guest.name], ['Reward', i.name], ['Cost', i.cost + ' points']],
+                        total: ['New balance', (guest.balance - i.cost) + ' points'], action: 'Exchange points',
+                      }))
                         post('customers/' + guest.id + '/exchange/' + i.id);
                     }}
                   >
@@ -387,12 +415,13 @@ export function Loyalty() {
               {manage && (
                 <button
                   className="block underline"
-                  onClick={() => {
-                    const points = Number(prompt('Points to add or subtract'));
-                    if (points) {
-                      const reason = prompt('Reason for adjustment');
-                      if (reason) post('customers/' + guest.id + '/adjust', { points, reason });
-                    }
+                  onClick={async () => {
+                    const adjustment = await ask({
+                      title: 'Adjust points', message: 'Enter a positive number to add points or a negative number to subtract them.',
+                      details: [['Member', guest.name], ['Balance', guest.balance + ' points']],
+                      input: 'adjustment', action: 'Apply adjustment',
+                    });
+                    if (adjustment) post('customers/' + guest.id + '/adjust', adjustment);
                   }}
                 >
                   Adjust points
@@ -441,12 +470,12 @@ export function Loyalty() {
                   </button>
                   <button
                     className="block text-red-800 underline"
-                    onClick={() => {
-                      if (
-                        confirm(
-                          'Permanently anonymise ' + guest.name + ' and cancel pending messages?',
-                        )
-                      )
+                    onClick={async () => {
+                      if (await ask({
+                        title: 'Anonymise customer?',
+                        message: 'This permanently removes identifying details and cancels pending messages. You cannot undo this action.',
+                        details: [['Customer', guest.name]], danger: true, action: 'Anonymise customer',
+                      }))
                         work.mutate(async () => {
                           await apiClient.delete(rights);
                           setGuest(undefined);
