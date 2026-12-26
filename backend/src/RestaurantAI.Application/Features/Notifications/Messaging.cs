@@ -7,7 +7,8 @@ using RestaurantAI.Domain.Exceptions;
 namespace RestaurantAI.Application.Features.Notifications;
 
 public record TemplateDto(string Type, string Channel, string Subject, string Body, bool Active = true);
-public record Rendered(string Subject, string Text, string Html, string Encoding, int Segments, string? Unsubscribe);
+public record Rendered(string Subject, string Text, string Html, string Encoding, int Segments, string? Unsubscribe,
+    string? EmailSenderName = null);
 public record Delivery(string Recipient, Rendered Content, string? Sender, bool MarketingSms = false);
 public interface ISmsSender { Task<DeliveryResult> SendSms(Delivery delivery, CancellationToken ct); }
 public interface IEmailSender { Task<DeliveryResult> SendEmail(Delivery delivery, CancellationToken ct); }
@@ -75,7 +76,7 @@ public static class Templates
     }
 
     public static Rendered Render(TemplateDto template, string restaurant, string name, string title,
-        string code, string date, string review, string unsubscribe, string points = "")
+        string code, string date, string review, string unsubscribe, string points = "", string? restaurantSlug = null)
     {
         Validate(template);
         var kind = Kind(template.Type);
@@ -97,8 +98,13 @@ public static class Templates
             html = html.Replace(escaped, $"<a href=\"{escaped}\">{escaped}</a>");
         }
         var (encoding, segments) = Count(text);
-        return new(Expand(template.Subject).ReplaceLineEndings(" "), text, "<p>" + html + "</p>",
-            encoding, template.Channel == "Sms" ? segments : 0, includeOptOut ? unsubscribe : null);
+        var lotus = template.Channel == "Email" && restaurantSlug == "lotus-grove-colombo";
+        var content = lotus && kind == NotificationKind.Welcome
+            ? LotusWelcome.Render(template.Body, name, title, code, date, unsubscribe, html)
+            : "<p>" + html + "</p>";
+        return new(Expand(template.Subject).ReplaceLineEndings(" "), text, content,
+            encoding, template.Channel == "Sms" ? segments : 0, includeOptOut ? unsubscribe : null,
+            lotus ? "Lotus Grove Colombo" : null);
     }
 
     public static (string Encoding, int Segments) Count(string text)

@@ -176,7 +176,7 @@ public sealed class NotificationService(ApplicationDbContext db, ITenantContext 
                 }
             }
             var rendered = Templates.Render(template, r.Name, customer?.Name.Split(' ')[0] ?? "Guest",
-                title, code, date, review, link, points);
+                title, code, date, review, link, points, r.Slug);
             if (direct?.Test == true)
                 rendered = rendered with { Subject = "[Test] " + rendered.Subject, Text = "[Test] " + rendered.Text,
                     Html = "[Test] " + rendered.Html, Segments = isSms ? Templates.Count("[Test] " + rendered.Text).Segments : 0 };

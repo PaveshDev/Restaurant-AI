@@ -60,7 +60,8 @@ public sealed class MessagingAdmin(ApplicationDbContext db, NotificationService 
         var review = kind == NotificationKind.ReviewInvitation;
         var otp = kind == NotificationKind.PhoneVerificationCode;
         return Templates.Render(template, restaurant.Name, "Mary", "Appetizer", review ? "" : otp ? "123456" : "SAMPLE",
-            review || otp ? "" : "2027-01-14", review ? "https://example.org/review" : "", "https://example.org/unsubscribe");
+            review || otp ? "" : "2027-01-14", review ? "https://example.org/review" : "", "https://example.org/unsubscribe",
+            restaurantSlug: restaurant.Slug);
     }
 
     public async Task<SendResult> Test(TestMessage request, CancellationToken ct)

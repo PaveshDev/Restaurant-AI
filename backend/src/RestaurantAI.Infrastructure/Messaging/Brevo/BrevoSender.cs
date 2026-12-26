@@ -22,7 +22,7 @@ public sealed class BrevoSender(HttpClient client, IConfiguration config) : ISms
         }
         return Send("smtp/email", new
         {
-            sender = new { name = config["BREVO_SENDER_NAME"] ?? "RestaurantAI", email = address },
+            sender = new { name = message.EmailSenderName ?? config["BREVO_SENDER_NAME"] ?? "RestaurantAI", email = address },
             to = new[] { new { email = delivery.Recipient } },
             subject = message.Subject, textContent = message.Text, htmlContent = message.Html, headers
         }, ct);

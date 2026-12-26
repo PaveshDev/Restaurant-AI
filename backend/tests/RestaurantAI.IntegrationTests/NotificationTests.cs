@@ -16,6 +16,26 @@ namespace RestaurantAI.IntegrationTests;
 
 public sealed partial class PublicScanAndIsolationIntegrationTests
 {
+    [Fact]
+    public void LotusWelcome_EncodesRewardAndPreservesOtherTemplates()
+    {
+        var template = new TemplateDto("WelcomeReward", "Email", "Welcome", "Hi {{customerFirstName}},\n\nThanks for joining {{restaurantName}}.\n\nYour welcome reward is {{rewardTitle}}.\nReward code: {{rewardCode}}\nValid until {{expiryDate}}.\n\nShow this code to the cashier before paying on your next visit.");
+        Rendered Preview(TemplateDto input, string slug = "lotus-grove-colombo") =>
+            Templates.Render(input, "Restaurant", "<Guest>", "Tea & Cake", "ABC123", "2027-01-25 18:30",
+                "", "https://example.test/leave?a=1&b=2", restaurantSlug: slug);
+        var mail = Preview(template);
+        Assert.Contains("Welcome, &lt;Guest&gt;", mail.Html);
+        Assert.Contains("Tea &amp; Cake", mail.Html);
+        Assert.Contains("ABC123", mail.Html);
+        Assert.Contains("25 Jan 2027 at 6:30 PM", mail.Html);
+        Assert.Contains("https://example.test/leave?a=1&amp;b=2", mail.Html);
+        Assert.Contains("Reward code: ABC123", mail.Text);
+        Assert.Contains("Custom greeting", Preview(template with { Body = "Custom greeting" }).Html);
+        var other = Preview(template, "cafe");
+        Assert.Null(other.EmailSenderName);
+        Assert.DoesNotContain("Lotus Grove", other.Html);
+    }
+
     private sealed class TestClock(DateTimeOffset now) : TimeProvider
     {
         public DateTimeOffset Now { get; set; } = now;
@@ -42,7 +62,7 @@ public sealed partial class PublicScanAndIsolationIntegrationTests
     {
         await using var factory = new CustomWebApplicationFactory();
         await factory.InitializeAsync();
-        var seed = await SeedTenantAsync(factory, "Cafe", "cafe", "Table 1", true);
+        var seed = await SeedTenantAsync(factory, "Lotus Grove Colombo", "lotus-grove-colombo", "Table 1", true);
         using var diner = factory.CreateClient();
         foreach (var (email, phone) in new[] { ("guest@example.test", "0771234567"), ("other@example.test", "0771234568") })
         {
@@ -93,6 +113,12 @@ public sealed partial class PublicScanAndIsolationIntegrationTests
         }
         Assert.Equal(enableSms ? 2 : 1, handler.Calls.Count);
         var call = Assert.Single(handler.Calls, x => x.Path == "/v3/smtp/email");
+        Assert.Equal("Lotus Grove Colombo", call.Content.GetProperty("sender").GetProperty("name").GetString());
+        var html = call.Content.GetProperty("htmlContent").GetString()!;
+        Assert.Contains("https://res.cloudinary.com/", html);
+        Assert.Contains("Welcome, Test", html);
+        Assert.Contains("Unsubscribe", html);
+        Assert.DoesNotContain("<img", call.Content.GetProperty("textContent").GetString()!);
         Assert.Equal("guest@example.test", call.Content.GetProperty("to")[0].GetProperty("email").GetString());
         if (enableSms)
         {

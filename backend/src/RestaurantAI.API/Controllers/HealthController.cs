@@ -7,7 +7,8 @@ namespace RestaurantAI.API.Controllers;
 public sealed class HealthController : ControllerBase
 {
     [HttpGet]
-    public IActionResult Get() => Ok(new { status = "healthy", service = "RestaurantAI.API" });
+    public IActionResult Get() => Ok(new { status = "healthy", service = "RestaurantAI.API",
+        revision = Environment.GetEnvironmentVariable("RENDER_GIT_COMMIT") });
 
     [HttpGet("ready")]
     public async Task<IActionResult> Ready([FromServices] Infrastructure.Services.DatabaseReadiness database, CancellationToken ct)
