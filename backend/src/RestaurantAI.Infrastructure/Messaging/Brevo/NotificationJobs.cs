@@ -83,6 +83,15 @@ public sealed class NotificationJobs(ApplicationDbContext db, ITenantContext sco
             foreach (var id in pending) await service.Dispatch(id, ct);
             return;
         }
+        if (service.WelcomeEmailOnlyFromUtc is { } start)
+        {
+            var dueAt = service.Now;
+            var pending = await db.Notifications.Where(n => !n.Finished && n.ScheduledUtc <= dueAt &&
+                n.CreatedAtUtc >= start && n.Kind == NotificationKind.Welcome && n.Channel == ConsentType.MarketingEmail)
+                .OrderBy(n => n.ScheduledUtc).Select(n => n.Id).Take(500).ToListAsync(ct);
+            foreach (var id in pending) await service.Dispatch(id, ct);
+            return;
+        }
         var local = NotificationService.Local(r, service.Now);
         var day = DateOnly.FromDateTime(local);
         if (local.Hour >= r.SendHour && r.LastMessagingScan != day)

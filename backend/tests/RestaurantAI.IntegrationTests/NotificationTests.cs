@@ -35,9 +35,10 @@ public sealed partial class PublicScanAndIsolationIntegrationTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task SandboxWelcomeOnly_DeliversOnlyAllowedChannels(bool enableSms)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task WelcomeDelivery_RespectsRolloutAndSandboxLimits(bool enableSms, bool rollout)
     {
         await using var factory = new CustomWebApplicationFactory();
         await factory.InitializeAsync();
@@ -61,7 +62,9 @@ public sealed partial class PublicScanAndIsolationIntegrationTests
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?>
         {
             ["BREVO_ENABLED"] = "true", ["Notifications:DryRun"] = "false",
-            ["Notifications:SandboxWelcomeOnly"] = "true", ["Notifications:SandboxRestaurant"] = restaurant.Slug,
+            ["Notifications:SandboxWelcomeOnly"] = (!rollout).ToString(), ["Notifications:SandboxRestaurant"] = restaurant.Slug,
+            ["Notifications:WelcomeEmailOnlyFromUtc"] = rollout ? DateTime.UtcNow.AddHours(-1).ToString("O") : null,
+            ["Notifications:AllowedTestRecipients:0"] = "other@example.test",
             ["NOTIFICATIONS_ALLOWED_RECIPIENTS"] = "guest@example.test",
             ["Notifications:SandboxPhone"] = enableSms ? "+94771234567" : "",
             ["BREVO_SMS_SENDER"] = "Cafe",
@@ -78,6 +81,13 @@ public sealed partial class PublicScanAndIsolationIntegrationTests
         await job.RunTenant(seed.TenantId, default);
         foreach (var id in await db.Notifications.Select(n => n.Id).ToListAsync())
             await job.Deliver(seed.TenantId, id, default);
+        if (rollout)
+        {
+            Assert.Equal(2, handler.Calls.Count);
+            Assert.All(handler.Calls, call => Assert.Equal("/v3/smtp/email", call.Path));
+            Assert.Equal(2, handler.Calls.Select(x => x.Content.GetProperty("to")[0].GetProperty("email").GetString()).Distinct().Count());
+            return;
+        }
         Assert.Equal(enableSms ? 2 : 1, handler.Calls.Count);
         var call = Assert.Single(handler.Calls, x => x.Path == "/v3/smtp/email");
         Assert.Equal("guest@example.test", call.Content.GetProperty("to")[0].GetProperty("email").GetString());

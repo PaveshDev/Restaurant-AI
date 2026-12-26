@@ -1,0 +1,23 @@
+# Use with docker-compose.yml for the local staff site and the QR guest proxy.
+services:
+  backend:
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      DATABASE_URL: ${DATABASE_URL:?Configure Neon in the private environment}
+      MIGRATE_ON_STARTUP: "false"
+      FRONTEND_URL: http://localhost:5188
+      BACKEND_URL: ${PUBLIC_GUEST_URL:?Set the HTTPS guest origin for unsubscribe links}
+      BREVO_ENABLED: "true"
+      BREVO_SMS_ENABLED: "false"
+      NOTIFICATIONS__DRYRUN: "false"
+      NOTIFICATIONS__WELCOMEEMAILONLYFROMUTC: ${WELCOME_EMAIL_FROM_UTC:?Set the welcome queue start time}
+      NOTIFICATIONS__DEFAULTTIMEZONE: Asia/Colombo
+      HANGFIRE__POLLSECONDS: "15"
+    ports: !override
+      - "127.0.0.1:5000:8080"
+  frontend:
+    build:
+      args:
+        VITE_API_BASE_URL: http://localhost:5000/api
+    ports: !override
+      - "127.0.0.1:5188:80"

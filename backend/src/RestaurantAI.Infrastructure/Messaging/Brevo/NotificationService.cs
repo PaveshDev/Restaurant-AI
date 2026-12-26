@@ -22,6 +22,9 @@ public sealed class NotificationService(ApplicationDbContext db, ITenantContext 
 
     public bool DryRun => !config.GetValue<bool>("BREVO_ENABLED") || config.GetValue("Notifications:DryRun", true);
     public bool SandboxWelcomeOnly => config.GetValue<bool>("Notifications:SandboxWelcomeOnly");
+    // During the QR rollout, keep historical jobs and other campaigns on hold.
+    public DateTime? WelcomeEmailOnlyFromUtc =>
+        config.GetValue<DateTimeOffset?>("Notifications:WelcomeEmailOnlyFromUtc")?.UtcDateTime;
     public string? SandboxRestaurant => config["Notifications:SandboxRestaurant"];
     public string? SandboxPhone => config["Notifications:SandboxPhone"];
     public string? SandboxEmail => config["NOTIFICATIONS_ALLOWED_RECIPIENTS"];
@@ -111,6 +114,10 @@ public sealed class NotificationService(ApplicationDbContext db, ITenantContext 
             var r = await RestaurantAsync(ct);
             var customer = await db.Customers.AsNoTracking().SingleOrDefaultAsync(c => c.Id == message.CustomerId, ct);
             var isSms = message.Channel == ConsentType.MarketingSms;
+            if (WelcomeEmailOnlyFromUtc is { } start && direct == null &&
+                (message.Kind != NotificationKind.Welcome || message.Channel != ConsentType.MarketingEmail ||
+                 message.CreatedAtUtc < start))
+                return (message, log);
             var otp = message.Kind == NotificationKind.PhoneVerificationCode;
             var address = direct?.Recipient ?? (isSms ? customer?.Phone : customer?.Email);
             // Compose runs in Production even for local rehearsals. Never release the general backlog.

@@ -36,3 +36,17 @@ Use the Vite preset on Vercel. The included vercel.json and Netlify public/_redi
 An empty database contains no Lotus records. Register the owner at /register, configure the restaurant, menu and tables, then create staff at /staff. To retain existing records, plan a separate private database migration and review customer consent and queued messages first. Never publish a database backup.
 
 Open /login and check authentication, order updates and images. Generate table links from Tables & QR using the production frontend origin. Scan a code from mobile data, open Rewards, and test one order through to payment. Retire all temporary tunnel and LAN cards before customer use.
+
+## 6. Run a welcome-email-only rollout
+
+Set `NOTIFICATIONS__WELCOMEEMAILONLYFROMUTC` on the API to an ISO 8601 UTC timestamp ending in Z. Keep it fixed across restarts. Both the queue worker and the periodic recovery scan hold older jobs and other automatic campaigns. Leave SMS disabled. Inspect the queue and consent records before choosing a cutoff that includes existing signups. Removing the cutoff can release pending campaigns.
+
+Once the release with this setting is running, enable real delivery by setting `BREVO_ENABLED=true` and `NOTIFICATIONS__DRYRUN=false`. Email opt-in, quiet hours, reward validity, suppression and sending limits still apply. A returning visit does not create a second welcome offer. The recovery scan runs every ten minutes. Check provider events for final delivery.
+
+For a local staff site connected to the same Neon database, set DATABASE_URL, PUBLIC_GUEST_URL (public HTTPS guest origin) and WELCOME_EMAIL_FROM_UTC in the private root environment. Use the Neon override only when real email delivery is intended. It uses the existing local AI service.
+
+```sh
+docker compose -f docker-compose.yml -f docker-compose.neon.yml up -d --build --no-deps backend frontend
+```
+
+The sandbox override points at separate local data. Avoid starting it in place of the Neon configuration. Keep one deployment responsible for live scheduled jobs. When moving to Render, switch QR traffic to the production origin and stop the local worker. Confirm that unsubscribe links reach the public API.
