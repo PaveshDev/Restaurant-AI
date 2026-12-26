@@ -162,23 +162,28 @@ function DishDetails({ items, labels }: { items: Dish[]; labels: Props['labels']
         return (
           <div key={item.id} className="lg-food-info">
             {!shared && <strong>{item.name.match(portionSuffix)?.[1] ?? item.name}</strong>}
-            <strong>Menu ingredients</strong>
+            <strong>Main ingredients</strong>
             <p>{item.ingredients.map((i) => i.name + (i.isOptional ? ' (optional)' : '')).join(', ') || 'Ask your server for the ingredient list.'}</p>
-            <strong>Listed allergens</strong>
-            {item.allergens.length === 0 && <p>No allergens listed. This does not guarantee the dish is allergen-free.</p>}
+            {!item.allergenInfoVerified && question && (
+              <>
+                <strong>Typical preparation</strong>
+                <p>{question.typical}</p>
+              </>
+            )}
+            {item.allergens.length > 0 && <strong>Listed allergens</strong>}
             {item.allergens.map((a) => (
               <p key={a.allergen}>
                 {a.severity === 'Contains' ? 'Contains' : 'May contain'} {labels[a.allergen]}
                 {a.notes && ' · ' + a.notes}
               </p>
             ))}
-            {item.allergenInfoVerified ? <p>Allergen information verified.</p> : (
-              <div className="lg-kitchen-check">
-                <strong>Not verified by the kitchen</strong>
-                {question && <p><b>Typical recipe only</b> · {question.typical}</p>}
-                <p>{question?.check || 'Check ingredients and possible cross-contact with your server.'}</p>
-              </div>
+            {!item.allergenInfoVerified && question && (
+              <>
+                <strong>Allergy considerations</strong>
+                <p>{question.check}</p>
+              </>
             )}
+            {!item.allergens.length && (!question || item.allergenInfoVerified) && <p>Allergen details available from the team.</p>}
           </div>
         );
       })}
@@ -559,12 +564,11 @@ export function LotusMenu({
               Allergens{excluded.length ? ' (' + excluded.length + ')' : ''}
             </button>
           </div>
-          {(filters || excluded.length > 0) && (
-            <p role="status" className="lg-notice">
-              Filters hide only listed allergens. Other dishes may still contain them.
-              Tell your server about allergies before ordering.
-            </p>
-          )}
+          <p className="lg-notice">
+            <strong>Food allergies</strong> · Typical preparations are examples and may differ from our recipes.
+            Please tell your server about any allergies before ordering so they can check ingredients and cross-contact.
+            {(filters || excluded.length > 0) && ' Filters hide only listed allergens. Other dishes may still contain them.'}
+          </p>
           {filters && (
             <div className="lg-filters">
               {(Object.keys(labels) as AllergenType[]).map((a) => (
@@ -625,7 +629,6 @@ export function LotusMenu({
               </div>
             </section>
           ))}
-          <p className="lg-notice">{menu.allergenDisclaimer}</p>
         </section>
         <section className="lg-rewards" id="rewards">
           <div className="lg-wrap">
