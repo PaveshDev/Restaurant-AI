@@ -1,0 +1,25 @@
+services:
+  backend:
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      DATABASE_URL: "Host=postgres;Database=restaurantai_sandbox;Username=restaurantai;Password=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}"
+      BREVO_ENABLED: ${SANDBOX_WELCOME_ENABLED:-false}
+      NOTIFICATIONS__DRYRUN: ${SANDBOX_WELCOME_DRYRUN:-true}
+      NOTIFICATIONS__SANDBOXWELCOMEONLY: "true"
+      NOTIFICATIONS__SANDBOXPHONE: ${SANDBOX_WELCOME_PHONE:-}
+      BREVO_SMS_SENDER: ${SANDBOX_SMS_SENDER:-}
+      NOTIFICATIONS__SANDBOXRESTAURANT: lotus-grove-colombo
+      NOTIFICATIONS_ALLOWED_RECIPIENTS: ${SANDBOX_WELCOME_EMAIL:-}
+      NOTIFICATIONS__DEFAULTTIMEZONE: Asia/Colombo
+      FRONTEND_URL: http://localhost:5188
+      BACKEND_URL: http://localhost:5000
+    ports: !override
+      - "127.0.0.1:5000:8080"
+  frontend:
+    volumes:
+      - ./.local-preview:/usr/share/nginx/html/demo:ro
+    build:
+      args:
+        VITE_API_BASE_URL: http://localhost:5000/api
+    ports: !override
+      - "127.0.0.1:5188:80"

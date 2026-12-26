@@ -1,0 +1,723 @@
+.lotus {
+  --green: #103e33;
+  --paper: #fbf8ef;
+  --gold: #f5c86e;
+  --serif: Georgia, 'Times New Roman', serif;
+  color: var(--green);
+  background: var(--paper);
+  font-family: Arial, sans-serif;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+.lg-scroll {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scroll-padding: 12px;
+}
+.lotus :focus-visible {
+  outline: 3px solid #da9336;
+  outline-offset: 4px;
+}
+.lotus button,
+.lotus summary {
+  cursor: pointer;
+}
+.lotus button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.lg-wrap {
+  width: min(86%, 1190px);
+  margin: auto;
+}
+.lg-green,
+.lg-rewards {
+  background: #103e33;
+  color: var(--paper);
+  overflow: clip;
+}
+.lg-green header,
+.lg-logo,
+.lg-green nav,
+.lg-green nav a,
+.lg-bag,
+.lg-label,
+.lg-price,
+.lg-add,
+.lg-add button,
+.lg-tools,
+.lg-tools label,
+.lg-tools button,
+.lg-checkout,
+.lg-card > div {
+  display: flex;
+  align-items: center;
+}
+.lg-green header {
+  min-height: 93px;
+  gap: 24px;
+  position: relative;
+  z-index: 2;
+  border-bottom: 1px solid #fff3;
+}
+.lg-logo {
+  gap: 12px;
+  font: 29px/1 var(--serif);
+  letter-spacing: -1px;
+}
+.lg-flower {
+  color: var(--gold);
+  width: 53px;
+}
+.lg-logo small {
+  font: 10px/1 Arial;
+  letter-spacing: 5px;
+  display: block;
+  text-transform: uppercase;
+  text-align: center;
+  margin-top: 7px;
+}
+.lg-green nav {
+  margin: auto;
+  gap: 38px;
+  font-size: 15px;
+}
+.lg-green nav a {
+  gap: 7px;
+}
+.lg-green nav a:hover,
+.lg-green nav svg {
+  color: var(--gold);
+}
+.lg-bag {
+  gap: 8px;
+  padding: 10px 15px;
+  border: 1px solid #fff6;
+  border-radius: 30px;
+  font-size: 14px;
+}
+
+/* Scoped tracks, watermark and hover styles from the supplied Hero.css and Navbar.css. */
+.lg-green header {
+  border: 0;
+}
+.lg-green nav a {
+  position: relative;
+  padding: 8px 0;
+  text-transform: uppercase;
+  font-size: 0.91em;
+  letter-spacing: 0.5px;
+  font-weight: 700;
+}
+.lg-green nav a::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 3px;
+  background-color: #ffbc0d;
+  transform: scaleX(0);
+  transform-origin: right;
+  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.lg-green nav a:is(:hover, :focus-visible)::after {
+  transform: scaleX(1);
+  transform-origin: left;
+}
+
+.lg-feature {
+  position: relative;
+  isolation: isolate;
+}
+.lg-stage {
+  display: grid;
+  grid-template-columns: 45% 55%;
+  align-items: center;
+  min-height: clamp(565px, calc(95svh - 93px), 820px);
+  perspective: 1200px;
+}
+.lotus .bg-slides-container {
+  position: absolute;
+  inset: -95px calc((100% - 100vw) / 2) 0;
+  display: grid;
+  grid-template-rows: repeat(3, 1fr);
+  z-index: -1;
+}
+
+.lotus .bg-slide-track {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.lotus .bg-slide-panel {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.lotus .slide-bg-word {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: min(23vw, 360px);
+  font-weight: 900;
+  color: rgba(255, 255, 255, 0.07);
+  z-index: 1;
+  letter-spacing: -8px;
+  pointer-events: none;
+  user-select: none;
+  text-transform: uppercase;
+  font-family: 'Arial Black', Arial, sans-serif;
+  white-space: nowrap;
+}
+.lg-copy {
+  position: relative;
+  padding: 54px 0 85px;
+  z-index: 2;
+  min-width: 0;
+  color: white;
+}
+.lg-copy h1 {
+  font:
+    900 clamp(44px, 6.1vw, 93px) / 1 'Arial Black',
+    Arial,
+    sans-serif;
+  text-transform: uppercase;
+  letter-spacing: -0.055em;
+  max-width: 9ch;
+  text-shadow: 0 3px 18px #0002;
+}
+.lg-label {
+  color: #ffca3b;
+  font-size: clamp(15px, 1.35vw, 22px);
+  font-weight: 800;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  margin: 20px 0 15px;
+}
+.lg-copy p {
+  font-size: 17px;
+  line-height: 1.65;
+  max-width: 375px;
+  min-height: 3.3em;
+  color: #fffcf0db;
+}
+.lg-rewards .lg-label {
+  font-size: 12px;
+}
+.lg-price {
+  gap: 26px;
+  margin-top: 30px;
+  font-size: 19px;
+}
+.lg-price b,
+.lg-card b {
+  font-weight: 500;
+}
+.lg-add {
+  border-radius: 40px;
+  background: var(--green);
+  color: white;
+  font-size: 15px;
+}
+.lg-add button {
+  justify-content: center;
+  gap: 15px;
+  min-width: 44px;
+  height: 44px;
+  border-radius: inherit;
+  font-weight: 600;
+}
+.lg-order {
+  color: #143328;
+  background: var(--gold);
+  min-width: 163px;
+  justify-content: space-between;
+}
+.lg-order button {
+  height: 53px;
+  padding: 0 18px;
+}
+.lg-order button:only-child {
+  padding: 0 24px;
+  width: 100%;
+}
+.lg-add button:hover {
+  background: #fff3;
+}
+.lg-bag:hover {
+  background: #fff2;
+}
+.lg-art {
+  position: relative;
+  width: 91%;
+  aspect-ratio: 1;
+  margin: auto;
+  display: grid;
+  place-items: center;
+  isolation: isolate;
+}
+.lg-plate {
+  position: absolute;
+  inset: calc(6% + 12px) 6% auto;
+  width: 88%;
+  height: 88%;
+  z-index: 2;
+  filter: drop-shadow(0 32px 35px #001b167a);
+}
+.lg-dish {
+  height: 100%;
+  width: 100%;
+  object-fit: contain;
+}
+
+/* Use the photograph's transparent margins to let each layer drift behind the plate. */
+.lg-ingredient {
+  position: absolute;
+  pointer-events: none;
+  width: 40%;
+  aspect-ratio: 1;
+  z-index: 1;
+  --lift: 20px;
+  --turn: 12deg;
+  --period: 4s;
+  --spin: 5.5s;
+  animation: lotus-float var(--period) ease-in-out infinite,
+    lotus-tilt var(--spin) ease-in-out infinite;
+}
+.lg-ingredient img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.lg-ingredient:is(.ingredient-1, .ingredient-3, .ingredient-5) {
+  --lift: -20px;
+  --turn: -12deg;
+  --spin: 6.5s;
+}
+.lg-ingredient:is(.ingredient-1, .ingredient-4) { --period: 5s; }
+.lg-ingredient:is(.ingredient-2, .ingredient-5) { --period: 6s; }
+.lg-plate {
+  --lift: -25px;
+  animation: lotus-float 4.5s ease-in-out infinite;
+}
+@keyframes lotus-float {
+  0%, 100% { translate: 0 0; }
+  50% { translate: 0 var(--lift); }
+}
+@keyframes lotus-tilt {
+  0%, 100% { rotate: 0deg; }
+  50% { rotate: var(--turn); }
+}
+.lg-motion-toggle {
+  position: absolute;
+  inset: 13%;
+  z-index: 3;
+  border-radius: 50%;
+  touch-action: pan-y;
+}
+.lg-motion-toggle span {
+  opacity: 0;
+  background: var(--green);
+  color: white;
+  padding: 8px 16px;
+  border-radius: 22px;
+}
+.lg-motion-toggle:focus-visible span,
+.lg-feature[data-paused='true'] .lg-motion-toggle span { opacity: 1; }
+.lg-feature[data-paused='true'] :is(.lg-ingredient, .lg-plate) {
+  animation-play-state: paused;
+}
+.ingredient-0 {
+  top: -12%;
+  left: 2%;
+}
+.ingredient-1 {
+  top: -10%;
+  right: -6%;
+  width: 36%;
+}
+.ingredient-2 {
+  top: 28%;
+  left: -16%;
+  width: 42%;
+}
+.ingredient-3 {
+  bottom: -10%;
+  left: -3%;
+}
+.ingredient-4 {
+  bottom: 7%;
+  right: -16%;
+  width: 44%;
+}
+.ingredient-5 {
+  bottom: -15%;
+  right: 12%;
+}
+.lg-menu {
+  padding: 50px 0 55px;
+}
+.lg-tools {
+  gap: 14px;
+  margin-bottom: 30px;
+}
+.lotus h2 {
+  font: clamp(42px, 4vw, 64px) / 1.05 var(--serif);
+  letter-spacing: -0.045em;
+  margin-right: auto;
+}
+.lg-tools label,
+.lg-tools button,
+.lg-filters button {
+  gap: 9px;
+  border: 1px solid #103e3340;
+  border-radius: 32px;
+  padding: 12px 18px;
+  font-size: 14px;
+}
+.lg-tools input {
+  min-width: 0;
+  width: 180px;
+  background: transparent;
+}
+.lg-tools input::placeholder {
+  color: #5a6b62;
+}
+.lg-filters {
+  margin-bottom: 22px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 14px;
+}
+.lg-filters p {
+  width: 100%;
+}
+.lg-filters button[aria-pressed='true'],
+.lg-tools button[aria-expanded='true'] {
+  background: var(--green);
+  color: white;
+}
+.lg-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 24px;
+}
+.lg-grid article {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 16px;
+  background: #fffef9;
+  border: 1px solid #103e331a;
+}
+.lg-photo-frame {
+  overflow: clip;
+}
+.lg-grid .lg-photo {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1.45;
+  object-fit: cover;
+}
+.lg-card {
+  padding: 21px;
+  display: flex;
+  flex-direction: column;
+  flex: auto;
+}
+.lotus h3 {
+  font: 28px/1.15 var(--serif);
+  letter-spacing: -0.03em;
+  margin-bottom: 9px;
+}
+.lg-card p,
+.lg-notice {
+  font-size: 14px;
+  line-height: 1.55;
+  color: #53655c;
+}
+.lg-card details {
+  font-size: 13px;
+  padding: 15px 0;
+}
+.lg-card > div {
+  margin-top: auto;
+  justify-content: space-between;
+  font-size: 17px;
+}
+.lg-notice {
+  margin-top: 20px;
+}
+.lg-rewards > .lg-wrap {
+  display: grid;
+  grid-template-columns: 1fr 1.12fr;
+  gap: 8%;
+  padding: 76px 0 115px;
+}
+.lg-rewards .lg-label {
+  margin: 32px 0 20px;
+}
+.lg-rewards h3 {
+  color: var(--gold);
+  margin-top: 24px;
+}
+.lg-rewards .lg-wrap > div:first-child p {
+  max-width: 400px;
+  line-height: 1.6;
+  margin-top: 20px;
+}
+.lg-rewards a {
+  text-decoration: underline;
+}
+.lotus-join {
+  padding: 30px;
+  background: var(--paper);
+  border-radius: 16px;
+  color: var(--green);
+}
+.lotus-join button.bg-slate-900 {
+  background: var(--green);
+}
+.lotus-join input {
+  background: white;
+  accent-color: var(--green);
+}
+.lg-checkout {
+  flex: none;
+  margin: 10px auto max(10px, env(safe-area-inset-bottom));
+  background: var(--gold);
+  width: min(440px, 92%);
+  padding: 17px 25px;
+  border-radius: 50px;
+  gap: 12px;
+  box-shadow: 0 5px 24px #10261633;
+  font-weight: 600;
+  z-index: 3;
+}
+.lg-checkout b {
+  margin-left: auto;
+}
+@media (max-width: 1000px) {
+  .lg-wrap {
+    width: 91%;
+  }
+  .lg-green header {
+    gap: 13px;
+  }
+  .lg-green nav {
+    gap: 18px;
+  }
+  .lg-logo {
+    font-size: 24px;
+  }
+  .lg-flower {
+    width: 44px;
+  }
+  .lg-stage {
+    grid-template-columns: 49% 51%;
+    min-height: 545px;
+  }
+  .lg-copy h1 {
+    font-size: 6.6vw;
+  }
+  .lg-price {
+    gap: 14px;
+    font-size: 16px;
+  }
+  .lg-grid {
+    gap: 14px;
+  }
+  .lg-card {
+    padding: 15px;
+  }
+  .lotus h3 {
+    font-size: 24px;
+  }
+  .lg-rewards > .lg-wrap {
+    gap: 4%;
+  }
+}
+@media (max-width: 760px) {
+  .lg-green header {
+    flex-wrap: wrap;
+    padding: 18px 0 12px;
+    gap: 10px;
+  }
+  .lg-logo {
+    margin-right: auto;
+    font-size: 21px;
+    gap: 6px;
+  }
+  .lg-logo small {
+    font-size: 8px;
+    letter-spacing: 3px;
+  }
+  .lg-flower {
+    width: 36px;
+  }
+  .lg-bag {
+    padding: 9px;
+    gap: 5px;
+    font-size: 12px;
+  }
+  .lg-green nav {
+    order: 4;
+    width: 100%;
+    justify-content: center;
+    gap: 24px;
+    font-size: 14px;
+    padding-top: 6px;
+  }
+  .lg-stage {
+    display: flex;
+    flex-direction: column-reverse;
+    padding: 22px 0 35px;
+  }
+  .lg-art {
+    width: min(73vw, 335px);
+    margin-top: 12px;
+  }
+  .lg-copy {
+    text-align: center;
+    padding: 36px 0 0;
+  }
+  .lg-copy h1 {
+    font-size: clamp(29px, 8.5vw, 58px);
+    max-width: none;
+    margin: 13px 0;
+  }
+  .lg-copy .lg-label {
+    margin: 8px 0 12px;
+    font-size: 13px;
+  }
+  .lotus .bg-slides-container {
+    top: -145px;
+  }
+  .lotus .slide-bg-word {
+    font-size: 33vw;
+    letter-spacing: -4px;
+  }
+  .lg-label,
+  .lg-price {
+    justify-content: center;
+  }
+  .lg-label {
+    font-size: 10px;
+    letter-spacing: 2px;
+  }
+
+  .lg-copy p {
+    font-size: 15px;
+    margin: auto;
+  }
+  .lg-price {
+    margin-top: 18px;
+    gap: 20px;
+  }
+  .lg-order button {
+    height: 47px;
+  }
+  .lg-menu {
+    padding: 32px 0;
+  }
+  .lg-tools {
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 20px;
+  }
+  .lg-tools h2 {
+    width: 100%;
+    margin-bottom: 8px;
+  }
+  .lg-tools label {
+    flex: 1;
+    min-width: 0;
+  }
+  .lg-tools input {
+    width: 100%;
+  }
+  .lg-tools button,
+  .lg-tools label {
+    padding: 12px;
+    font-size: 13px;
+  }
+  .lg-grid,
+  .lg-rewards > .lg-wrap {
+    grid-template-columns: 1fr;
+    gap: 22px;
+  }
+  .lg-rewards > .lg-wrap {
+    padding-top: 36px;
+  }
+  .lotus-join {
+    padding: 20px;
+  }
+  .lg-rewards .lg-label {
+    justify-content: start;
+    margin-top: 20px;
+  }
+  .lg-rewards .lg-flower {
+    display: none;
+  }
+  .lg-card {
+    padding: 21px;
+  }
+  .lg-checkout {
+    font-size: 14px;
+  }
+}
+@media (max-width: 380px) {
+  .lg-logo svg {
+    display: none;
+  }
+  .lg-price {
+    gap: 10px;
+    font-size: 15px;
+  }
+  .lg-order {
+    min-width: 143px;
+  }
+  .lg-order button:only-child {
+    padding: 0 14px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lg-feature :is(.lg-ingredient, .lg-plate) {
+    animation: lotus-gentle-drift 7s ease-in-out infinite;
+  }
+  .lg-feature .lg-ingredient:nth-child(even) { animation-delay: -3.5s; }
+  @keyframes lotus-gentle-drift {
+    0%, 100% { translate: 0 -6px; }
+    50% { translate: 0 6px; }
+  }
+  .lotus * { transition: none !important; }
+}
+.lg-menu section > h3 {
+  margin: 36px 0 16px;
+  font-size: 32px;
+}
+.lg-grid .lg-cutout {
+  background: #f1ecdd;
+  object-fit: contain;
+  padding: 12px;
+}
+@media (min-width: 580px) and (max-width: 920px) {
+  .lg-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 370px) {
+  .lg-checkout { gap: 6px; padding-inline: 14px; font-size: 13px; }
+  .lg-price { gap: 8px; font-size: 14px; }
+}

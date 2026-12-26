@@ -1,0 +1,42 @@
+.git
+.github
+.gitignore
+**/.env
+**/.env.*
+**/appsettings.*.local.json
+.env
+.env.*
+**/.env-*
+**/.envrc
+README.md
+docs/
+backups/
+**/*.log
+
+# Node
+**/node_modules
+**/dist
+**/.vite
+
+# .NET
+**/bin
+**/obj
+**/TestResults
+
+# Python
+**/__pycache__
+**/.venv
+**/venv
+**/.pytest_cache
+**/.ruff_cache
+
+# Public image originals are published separately
+assets/menu/
+assets/lotus/
+*.zip
+
+.local-preview/
+tmp/
+output/
+.playwright-mcp/
+mcdonalds animation/

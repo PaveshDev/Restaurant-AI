@@ -1,0 +1,112 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: restaurantai-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-restaurantai}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-restaurantai}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-55432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - app_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-restaurantai}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/backend.Dockerfile
+    container_name: restaurantai-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://+:8080
+      DATABASE_URL: "${DATABASE_URL:-Host=postgres;Database=${POSTGRES_DB:-restaurantai};Username=${POSTGRES_USER:-restaurantai};Password=${POSTGRES_PASSWORD}}"
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      Jwt__Issuer: ${JWT_ISSUER:-RestaurantAI}
+      Jwt__Audience: ${JWT_AUDIENCE:-RestaurantAI.Clients}
+      NOTIFICATIONS__DRYRUN: ${NOTIFICATIONS__DRYRUN:-true}
+      NOTIFICATIONS_ALLOWED_RECIPIENTS: ${NOTIFICATIONS_ALLOWED_RECIPIENTS:-}
+      NOTIFICATIONS__DEFAULTTIMEZONE: ${NOTIFICATIONS__DEFAULTTIMEZONE:-UTC}
+      HANGFIRE_DASHBOARD_ENABLED: ${HANGFIRE_DASHBOARD_ENABLED:-false}
+      HANGFIRE__POLLSECONDS: ${HANGFIRE__POLLSECONDS:-60}
+      HANGFIRE__INVISIBILITYMINUTES: ${HANGFIRE__INVISIBILITYMINUTES:-30}
+      CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-}
+      CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:-}
+      CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET:-}
+      BREVO_WEBHOOK_SECRET: ${BREVO_WEBHOOK_SECRET:-}
+      BREVO_ENABLED: ${BREVO_ENABLED:-false}
+      BREVO_SENDER_EMAIL: ${BREVO_SENDER_EMAIL:-}
+      BREVO_SENDER_NAME: ${BREVO_SENDER_NAME:-RestaurantAI}
+      BREVO_API_KEY: ${BREVO_API_KEY}
+      BREVO_SMS_SENDER: ${BREVO_SMS_SENDER}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:5173}
+      BACKEND_URL: ${BACKEND_URL:-http://localhost:5000}
+      AI_SERVICE_URL: http://ai-services:8000
+      TRUSTED_PROXY_IPS: ${TRUSTED_PROXY_IPS:-}
+      DEFAULT_COUNTRY_CODE: ${DEFAULT_COUNTRY_CODE:-LK}
+      RateLimiting__SignupIpLimitPerMinute: ${SIGNUP_IP_LIMIT_PER_MINUTE:-15}
+      RateLimiting__SignupTokenLimitPerMinute: ${SIGNUP_TOKEN_LIMIT_PER_MINUTE:-30}
+      RateLimiting__ChatIpLimitPerMinute: ${CHAT_IP_LIMIT_PER_MINUTE:-10}
+      RateLimiting__ChatTokenLimitPerMinute: ${CHAT_TOKEN_LIMIT_PER_MINUTE:-20}
+      AI_SERVICE_API_KEY: ${AI_SERVICE_API_KEY}
+    ports:
+      - "5000:8080"
+    networks:
+      - app_net
+      - internal_ai
+
+  ai-services:
+    build:
+      context: ./ai-services/restaurant-ai-agents
+      dockerfile: ../../infrastructure/docker/ai-services.Dockerfile
+    container_name: restaurantai-ai-services
+    restart: unless-stopped
+    environment:
+      GEMINI_API_KEY: ${GEMINI_API_KEY}
+      GEMINI_MODEL: ${GEMINI_MODEL:?Set GEMINI_MODEL in .env}
+      AI_SERVICE_API_KEY: ${AI_SERVICE_API_KEY}
+      LOG_LEVEL: ${AI_LOG_LEVEL:-INFO}
+    networks:
+      - internal_ai
+      - ai_egress
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: ../infrastructure/docker/frontend.Dockerfile
+      args:
+        VITE_API_BASE_URL: ${BACKEND_URL:-http://localhost:5000}/api
+    container_name: restaurantai-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    environment:
+      VITE_API_BASE_URL: ${BACKEND_URL:-http://localhost:5000}/api
+      VITE_SIGNALR_HUB_URL: ${BACKEND_URL:-http://localhost:5000}/hubs
+    ports:
+      - "5173:80"
+    networks:
+      - app_net
+
+volumes:
+  postgres_data:
+
+networks:
+  ai_egress:
+    driver: bridge
+  app_net:
+    driver: bridge
+  internal_ai:
+    driver: bridge
+    internal: true

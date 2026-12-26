@@ -1,0 +1,540 @@
+import { motion, AnimatePresence, useReducedMotion, MotionConfig, type Variants } from 'framer-motion';
+import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import type { PublicMenuDto, PublicScanInfoDto, AllergenType, PublicMenuItemDto as Dish } from '@/types';
+import { useTableCart } from '../orders/useTableCart';
+import { money } from '../orders/orderClient';
+import { DishPhoto } from '../menu/DishPhoto';
+import { ScanPage } from '../scan/ScanPage';
+import photos from './photos.json';
+import './lotus.css';
+
+type Props = {
+  info: PublicScanInfoDto;
+  menu: PublicMenuDto;
+  categories: PublicMenuDto['categories'];
+  search: string;
+  onSearch: (s: string) => void;
+  labels: Record<AllergenType, string>;
+  excluded: AllergenType[];
+  toggle: (a: AllergenType) => void;
+  selected: string;
+  onSelect: (s: string) => void;
+  reset: () => void;
+  fallback: boolean;
+  claimed: boolean;
+};
+const icons = {
+  bag: 'M4 7h16l1 14H3L4 7ZM8 9V6a4 4 0 1 1 8 0v3',
+  spark: 'M10 3Q9 12 2 13q7 1 8 9 1-8 8-9-7-1-8-10ZM19 2v6m-3-3h6',
+  plus: 'M4 12h16M12 4v16',
+  minus: 'M4 12h16',
+  search: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6',
+  filter:
+    'M3 7h5m4 0h9M3 17h10m4 0h4M12 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0Zm5 10a2 2 0 1 1-4 0 2 2 0 1 1 4 0Z',
+};
+function Icon({ name }: { name: keyof typeof icons }) {
+  return (
+    <svg
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.65"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <path d={icons[name]} />
+    </svg>
+  );
+}
+function Lotus() {
+  return (
+    <svg
+      className="lg-flower"
+      viewBox="0 0 62 52"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.65"
+      aria-hidden
+    >
+      <path d="M31 41Q13 23 31 2Q49 23 31 41ZM31 41Q10 39 10 12Q28 17 31 41ZM31 41Q52 39 52 12Q34 17 31 41ZM31 41Q9 48 2 24Q15 24 31 41ZM31 41Q53 48 60 24Q47 24 31 41ZM14 46Q31 53 48 46" />
+    </svg>
+  );
+}
+function Add({ dish, hero = false }: { dish: Dish; hero?: boolean }) {
+  const { cart, count, change } = useTableCart();
+  const line = cart.lines.find((i) => i.id === dish.id);
+  const qty = line?.quantity ?? 0;
+  return (
+    <div className={'lg-add' + (hero ? ' lg-order' : '')}>
+      {line && (
+        <>
+          <button
+            aria-label={'Remove one ' + dish.name}
+            onClick={() => change(dish, qty - 1, line.notes)}
+          >
+            <Icon name="minus" />
+          </button>
+          <strong aria-live="polite">{qty}</strong>
+        </>
+      )}
+      <button
+        aria-label={'Add ' + dish.name}
+        disabled={count >= 30 || qty >= 10}
+        onClick={() => change(dish, qty + 1, line?.notes)}
+      >
+        {!line && hero && 'Add to order'}
+        <Icon name="plus" />
+      </button>
+    </div>
+  );
+}
+// Adapted from mcdonalds animation/Hero.jsx and Navbar.jsx.
+const MotionLink = motion.create(Link);
+const slideVariants = {
+  initial: (dir: number) => ({ x: dir === 1 ? '100%' : '-100%' }),
+  animate: { x: '0%' },
+  exit: (dir: number) => ({ x: dir === 1 ? '-100%' : '100%' }),
+};
+
+const navContainerVariants: Variants = {
+  hidden: { opacity: 0, y: -20 },
+  visible: {
+    opacity: 1,
+    y: 0,
+    transition: {
+      duration: 0.6,
+      ease: [0.16, 1, 0.3, 1],
+      staggerChildren: 0.1,
+    },
+  },
+};
+
+const itemVariants: Variants = {
+  hidden: { opacity: 0, y: -10 },
+  visible: { opacity: 1, y: 0, transition: { duration: 0.4 } },
+};
+
+type PhotoKey = keyof typeof photos;
+const specials: { name: string; image: PhotoKey; accents: PhotoKey[]; colour: string }[] = [
+  { name: 'Vegetable Kottu', image: 'vegetable-kottu', accents: ['tomato', 'leaf', 'cucum'], colour: '#104937' },
+  { name: 'Double Burger', image: 'burger', accents: ['tomato', 'leaf', 'cucum'], colour: '#884123' },
+  { name: 'Coconut Roti', image: 'coconut-roti', accents: ['leaf', 'tomato', 'mint'], colour: '#883f22' },
+  { name: 'Golden Fries', image: 'fries', accents: ['fry', 'fry', 'fry'], colour: '#8a3619' },
+  { name: 'Fresh Lime Juice', image: 'fresh-lime-juice', accents: ['ice', 'mint', 'lemon'], colour: '#176052' },
+  { name: 'Chicken Bites', image: 'chicken', accents: ['p1', 'p2', 'p3'], colour: '#97461c' },
+  { name: 'Cookie Swirl', image: 'flurry', accents: ['flu1', 'flu2', 'flu3'], colour: '#43312a' },
+  { name: 'Burger Combo', image: 'combo', accents: ['fry', 'tomato', 'ice'], colour: '#793427' },
+  { name: 'Iced Cola', image: 'coco-cola', accents: ['ice', 'lemon', 'ice'], colour: '#4e3025' },
+  { name: 'Bites Duo', image: 'buckets', accents: ['p3', 'p2', 'p1'], colour: '#86441d' },
+  { name: 'Soda Trio', image: 'drinks-combo', accents: ['ice', 'lemon', 'mint'], colour: '#155760' },
+  { name: 'Feast Box', image: 'mc-unlimited', accents: ['fry', 'ice', 'tomato'], colour: '#663225' },
+];
+const photo = (src: string, w: number) =>
+  src.replace('/upload/', '/upload/c_limit,w_' + w + ',f_auto,q_auto/');
+function Feature({ dishes }: { dishes: (Dish & { categoryName: string })[] }) {
+  const [current, setCurrent] = useState(0);
+  const reduced = useReducedMotion();
+  const region = useRef<HTMLElement>(null);
+  const [direction, setDirection] = useState(1);
+  const touch = useRef([0, 0]);
+  const [paused, setPaused] = useState(false);
+  const slides = specials.flatMap((special) => {
+    const dish = dishes.find((d) => d.name.trim().toLowerCase() === special.name.toLowerCase());
+    return dish ? [{ dish, ...special }] : [];
+  });
+  const index = current % (slides.length || 1);
+  const count = slides.length;
+
+  useEffect(() => {
+    if (count < 2 || paused) return;
+    const timer = window.setInterval(() => {
+      if (document.hidden || region.current?.querySelector('.lg-add button:is(:active, :focus-visible)')) return;
+      setDirection(1);
+      setCurrent((value) => (value + 1) % count);
+    }, 4000);
+    return () => window.clearInterval(timer);
+  }, [count, paused]);
+
+  if (!slides.length) return null;
+  const { dish, image: key, accents, colour } = slides[index];
+  const parts = dish.name.trim().split(' ');
+  function move(step: number) {
+    setDirection(step);
+    setCurrent((index + step + slides.length) % slides.length);
+  }
+  return (
+    <section
+      ref={region}
+      aria-label="Featured dishes"
+      aria-roledescription="carousel"
+      className="lg-feature"
+      data-paused={paused}
+      onKeyDown={(e) => {
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+          e.preventDefault();
+          move(e.key === 'ArrowLeft' ? -1 : 1);
+        }
+      }}
+      onTouchStart={(e) => {
+        const t = e.touches[0];
+        touch.current = [t.clientX, t.clientY];
+      }}
+      onTouchEnd={(e) => {
+        const t = e.changedTouches[0],
+          x = touch.current[0] - t.clientX;
+        if (Math.abs(x) > 55 && Math.abs(x) > Math.abs(touch.current[1] - t.clientY)) move(Math.sign(x));
+      }}
+    >
+      <div className="lg-stage">
+        <div className="bg-slides-container" aria-hidden>
+          {[0, 1, 2].map((slideIndex) => (
+            <div key={slideIndex} className="bg-slide-track">
+              <AnimatePresence initial={false} custom={direction}>
+                <motion.div
+                  key={key + '-' + slideIndex}
+                  custom={direction}
+                  variants={slideVariants}
+                  initial="initial"
+                  animate="animate"
+                  exit="exit"
+                  transition={{
+                    duration: reduced ? 0 : 0.95,
+                    ease: [0.16, 1, 0.3, 1],
+                    delay: reduced ? 0 : slideIndex * 0.06,
+                  }}
+                  className="bg-slide-panel"
+                  style={{
+                    backgroundImage: `radial-gradient(circle at 72% 48%, ${colour} 5%, color-mix(in srgb, ${colour}, black 45%))`,
+                    backgroundSize: '100% 300%',
+                    backgroundPosition: 'center ' + slideIndex * 50 + '%',
+                  }}
+                >
+                  {slideIndex === 1 && <div className="slide-bg-word">{parts.at(-1)}</div>}
+                </motion.div>
+              </AnimatePresence>
+            </div>
+          ))}
+        </div>
+
+        <div className="lg-copy" aria-live="off">
+          <AnimatePresence mode="popLayout" custom={direction}>
+            <motion.div
+              key={key}
+              custom={direction}
+              variants={{
+                initial: (dir: number) => ({ x: dir * 150, opacity: 0, filter: 'blur(10px)' }),
+                exit: (dir: number) => ({
+                  x: -dir * 150,
+                  opacity: 0,
+                  filter: 'blur(10px)',
+                  pointerEvents: 'none',
+                  transition: { duration: 0.3 },
+                }),
+              }}
+              initial={reduced ? false : 'initial'}
+              animate={{ x: 0, opacity: 1, filter: 'blur(0px)' }}
+              exit={reduced ? undefined : 'exit'}
+              transition={{ duration: 0.6, delay: reduced ? 0 : 0.18, ease: [0.16, 1, 0.3, 1] }}
+            >
+              <h1>{dish.name}</h1>
+              <span className="lg-label">{dish.categoryName}</span>
+              <motion.p
+                initial={reduced ? false : { x: direction * -30, opacity: 0, filter: 'blur(5px)' }}
+                animate={{ x: 0, opacity: 1, filter: 'blur(0px)' }}
+                transition={{ duration: 0.6, delay: 0.05, ease: [0.16, 1, 0.3, 1] }}
+              >
+                {dish.description}
+              </motion.p>
+              <div className="lg-price">
+                <Add dish={dish} hero />
+                <b>{money(dish.price, dish.currency)}</b>
+              </div>
+            </motion.div>
+          </AnimatePresence>
+        </div>
+        <div className="lg-art">
+          <button
+            type="button"
+            className="lg-motion-toggle"
+            aria-label={paused ? 'Resume featured dishes' : 'Pause featured dishes'}
+            onClick={() => setPaused((value) => !value)}
+          >
+            <span>{paused ? 'Resume' : 'Pause'}</span>
+          </button>
+          <AnimatePresence custom={direction}>
+            <motion.div
+              key={key}
+              className="lg-plate"
+              custom={direction}
+              variants={{
+                exit: (dir: number) => ({
+                  scale: 0.2,
+                  rotate: -90 * dir,
+                  opacity: 0,
+                  y: 0,
+                  transition: { duration: 0.42, ease: [0.4, 0, 1, 1] },
+                }),
+              }}
+              initial={reduced ? false : { scale: 0.2, rotate: direction * 90, opacity: 0 }}
+              animate={{ scale: 1, rotate: 0, opacity: 1 }}
+              exit={reduced ? undefined : 'exit'}
+              transition={{
+                type: 'spring',
+                delay: reduced ? 0 : 0.18,
+                stiffness: 65,
+                damping: 15,
+              }}
+            >
+              <img
+                className="lg-dish"
+                src={photo(photos[key], 960)}
+                alt=""
+                onError={(e) => {
+                  if (dish.imageUrl && e.currentTarget.src !== dish.imageUrl)
+                    e.currentTarget.src = dish.imageUrl;
+                }}
+              />
+            </motion.div>
+          </AnimatePresence>
+          {/* Persistent wrappers keep the drift moving across dish changes. */}
+          {[...accents, ...accents].map((src, i) => (
+            <div key={i} className={'lg-ingredient ingredient-' + i}>
+              <AnimatePresence custom={direction}>
+                <motion.img
+                  key={key}
+                  custom={direction}
+                  src={photo(photos[src], 400)}
+                  alt=""
+                  initial={
+                    reduced
+                      ? { opacity: 0 }
+                      : {
+                          opacity: 0,
+                          x: direction * 300,
+                          y: i < 3 ? -150 : 150,
+                          rotate: i < 3 ? -60 : 60,
+                        }
+                  }
+                  animate={{ opacity: 0.58, x: 0, y: 0, rotate: 0 }}
+                  variants={{
+                    exit: (dir: number) =>
+                      reduced
+                        ? { opacity: 0 }
+                        : { opacity: 0, x: -dir * 300, y: i < 3 ? -150 : 150, rotate: i < 3 ? 60 : -60 },
+                  }}
+                  exit="exit"
+                  transition={{ duration: reduced ? 0.25 : 0.95, ease: [0.16, 1, 0.3, 1] }}
+                />
+              </AnimatePresence>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+export function LotusMenu({
+  info,
+  menu,
+  categories,
+  search,
+  onSearch,
+  labels,
+  excluded,
+  toggle,
+  selected,
+  onSelect,
+  reset,
+  fallback,
+  claimed,
+}: Props) {
+  const { qrToken, count, total, cart } = useTableCart();
+  useEffect(() => {
+    if (window.location.hash === '#menu') document.getElementById('menu')?.scrollIntoView();
+  }, []);
+  const path = '/scan/' + encodeURIComponent(qrToken);
+  const [filters, setFilters] = useState(false);
+  return (
+    <main className="lotus">
+      <title>{info.restaurantName} · Table menu</title>
+      <div className="lg-scroll">
+        <div className="lg-green" id="top">
+          <MotionConfig reducedMotion="user">
+            <motion.header
+              className="lg-wrap"
+              initial="hidden"
+              animate="visible"
+              variants={navContainerVariants}
+            >
+              <motion.a
+                href="#top"
+                className="lg-logo"
+                whileHover={{ scale: 1.1, rotate: [0, -5, 5, 0] }}
+                transition={{ duration: 0.3 }}
+              >
+                <Lotus />
+                <span>
+                  Lotus Grove<small>Colombo</small>
+                </span>
+              </motion.a>
+              <nav>
+                <motion.a href="#menu" variants={itemVariants} whileHover={{ y: -3 }}>
+                  Menu
+                </motion.a>
+                <motion.a href="#rewards" variants={itemVariants} whileHover={{ y: -3 }}>
+                  {claimed ? 'My codes' : 'Rewards'}
+                </motion.a>
+                {info.aiAssistantEnabled !== false && (
+                  <MotionLink variants={itemVariants} whileHover={{ y: -3 }} to={path + '/chat'}>
+                    <Icon name="spark" />
+                    Ask AI
+                  </MotionLink>
+                )}
+              </nav>
+              <MotionLink
+                variants={itemVariants}
+                whileHover={{ scale: 1.05 }}
+                whileTap={{ scale: 0.95 }}
+                className="lg-bag"
+                aria-label={'View cart, ' + count + ' items'}
+                to={path + '/cart'}
+              >
+                <Icon name="bag" />
+                <b>{count}</b>
+              </MotionLink>
+            </motion.header>
+            <div className="lg-wrap">
+              <Feature
+                dishes={menu.categories
+                  .flatMap((c) => c.items.map((item) => ({ ...item, categoryName: c.name })))
+                  .filter((d) => !d.allergens.some((a) => excluded.includes(a.allergen)))}
+              />
+            </div>
+          </MotionConfig>
+        </div>
+        <section className="lg-wrap lg-menu" id="menu">
+          {fallback && <p role="status">Menu chat is unavailable. Please ask your server for help.</p>}
+          <div className="lg-tools">
+            <h2>Our menu</h2>
+            <label>
+              <Icon name="search" />
+              <input
+                type="search"
+                placeholder="Search the menu"
+                aria-label="Search dishes or ingredients"
+                value={search}
+                onChange={(e) => onSearch(e.target.value)}
+              />
+            </label>
+            <button aria-expanded={filters} onClick={() => setFilters(!filters)}>
+              <Icon name="filter" />
+              Allergens{excluded.length ? ' (' + excluded.length + ')' : ''}
+            </button>
+          </div>
+          {filters && (
+            <div className="lg-filters">
+              <p>
+                Hide dishes with these listed allergens. Please check unverified dishes with your server.
+              </p>
+              {(Object.keys(labels) as AllergenType[]).map((a) => (
+                <button key={a} aria-pressed={excluded.includes(a)} onClick={() => toggle(a)}>
+                  {labels[a]}
+                </button>
+              ))}
+            </div>
+          )}
+          {menu.categories.length > 1 && (
+            <div className="lg-filters">
+              {[{ id: 'all', name: 'All dishes' }, ...menu.categories].map((c) => (
+                <button key={c.id} aria-pressed={selected === c.id} onClick={() => onSelect(c.id)}>
+                  {c.name}
+                </button>
+              ))}
+            </div>
+          )}
+          {!categories.length && (
+            <p role="status">
+              {menu.categories.length
+                ? 'No matching dishes. '
+                : 'The menu is currently empty. Please ask your server.'}
+              {menu.categories.length > 0 && (
+                <button className="underline" onClick={reset}>
+                  Reset filters
+                </button>
+              )}
+            </p>
+          )}
+          {categories.map((c) => (
+            <section key={c.id}>
+              {menu.categories.length > 1 && <h3>{c.name}</h3>}
+              <div className="lg-grid">
+                {c.items.map((item) => (
+                  <article key={item.id}>
+                    <div className="lg-photo-frame">
+                      <DishPhoto src={item.imageUrl} size={768} name={item.name} className={item.imageUrl?.includes('/restaurantai/lotus/') ? 'lg-photo lg-cutout' : 'lg-photo'} />
+                    </div>
+                    <div className="lg-card">
+                      <h3>{item.name}</h3>
+                      <p>{item.description}</p>
+                      <details>
+                        <summary>Ingredients &amp; allergens</summary>
+                        <p>
+                          {item.allergenInfoVerified
+                            ? 'Allergen information verified.'
+                            : 'Unverified. Please ask your server.'}
+                        </p>
+                        {item.ingredients
+                          .map((i) => i.name + (i.isOptional ? ' (optional)' : ''))
+                          .join(', ')}
+                        {item.allergens.map((a) => (
+                          <p key={a.allergen}>
+                            {a.severity === 'Contains' ? 'Contains' : 'May contain'} {labels[a.allergen]}{' '}
+                            {a.notes}
+                          </p>
+                        ))}
+                      </details>
+                      <div>
+                        <b>{money(item.price, item.currency)}</b>
+                        <Add dish={item} />
+                      </div>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </section>
+          ))}
+          <p className="lg-notice">{menu.allergenDisclaimer}</p>
+        </section>
+        <section className="lg-rewards" id="rewards">
+          <div className="lg-wrap">
+            <div>
+              <Lotus />
+              <span className="lg-label">Lotus Grove rewards</span>
+              <h2>{claimed ? 'Your visit & rewards' : 'Join the Grove'}</h2>
+              {!claimed && <h3>{info.welcomeDealTitle}</h3>}
+              <p>
+                Already ordered with your waiter? Show your visit code before paying to earn points on this
+                meal.
+              </p>
+              <p>
+                {!claimed && 'Registration is optional. '}
+                <a href="#menu">Back to the menu ↑</a>
+              </p>
+            </div>
+            <ScanPage embedded />
+          </div>
+        </section>
+      </div>
+      {count > 0 && (
+        <Link className="lg-checkout" to={path + '/cart'}>
+          <Icon name="bag" />
+          View cart ({count}) <b>{money(total, cart.lines[0].currency)}</b>
+        </Link>
+      )}
+    </main>
+  );
+}

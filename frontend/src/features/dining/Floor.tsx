@@ -1,0 +1,441 @@
+import { PairGuest } from './PairGuest';
+import { DishPhoto } from '@/features/menu/DishPhoto';
+import { useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { apiClient } from '@/api/client';
+import { useAuthStore } from '@/store/authStore';
+import { StaffLayout } from '@/components/layout/StaffLayout';
+import { action, field, money, panel, useOrderUpdates } from '../orders/orderClient';
+import { problem } from '../loyalty/requests';
+import {
+  useBoard,
+  tableStatus,
+  useOperation,
+  secondary,
+  total,
+  type Seat,
+  type Ticket,
+  type Dish,
+  type Board,
+} from './dining';
+import { Cashier } from './Cashier';
+
+export function ServiceAlerts() {
+  const { data: b } = useBoard();
+  const manager = useAuthStore((s) => s.user?.role === 'RestaurantOwner' || s.user?.role === 'RestaurantManager');
+  if (!b) return null;
+  return (
+    <div role="status" aria-live="polite" className="print:hidden">
+      {b.seats.map((s) => {
+        const ready = s.tickets.filter(
+          (t) =>
+            t.status === 'Ready' &&
+            !t.acknowledgedUtc &&
+            (s.waiterId === b.actor || (manager && (t.escalated || !s.waiterId))),
+        );
+        if (!ready.length) return null;
+        return (
+          <Link
+            key={s.id}
+            to={'/floor?table=' + s.tableId}
+            className="block bg-amber-100 px-4 py-3 text-center font-semibold text-amber-950"
+          >
+            {s.waiterId !== b.actor ? 'Needs coverage' : 'Ready for pickup'} ·{' '}
+            {b.tables.find((t) => t.id === s.tableId)?.label} ·{' '}
+            {ready.map((t) => '#' + t.orderNumber).join(', ')} →
+          </Link>
+        );
+      })}
+    </div>
+  );
+}
+
+function StaffTicket({
+  ticket: t,
+  board: b,
+  canServe,
+}: {
+  ticket: Ticket;
+  board: Board;
+  canServe: boolean;
+}) {
+  const op = useOperation();
+  const client = useQueryClient();
+  const serve = useMutation({
+    mutationFn: () => apiClient.patch('/orders/' + t.id + '/status', { status: 'Served' }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['dining'] }),
+  });
+  return (
+    <article className={panel + ' text-sm'}>
+      <div className="flex flex-wrap justify-between gap-2 font-semibold">
+        <h3>
+          #{t.orderNumber} · {t.status}
+        </h3>
+        {money(t.total, b.currency)}
+      </div>
+      <p>
+        {t.enteredBy
+          ? 'Entered by ' + (b.team.find((u) => u.id === t.enteredBy)?.name ?? 'staff')
+          : 'QR order'}{' '}
+        · {t.linked ? 'Linked to ' + (t.guest ?? 'member') : 'Guest order'}
+      </p>
+      <ul>
+        {t.items.map((x, i) => (
+          <li key={i}>
+            {x.quantity} × {x.name} {x.notes && <strong>· {x.notes}</strong>}
+          </li>
+        ))}
+      </ul>
+      {t.instructions && <p className="bg-amber-50 p-2">{t.instructions}</p>}
+      {(canServe || b.canCash) && !t.linked && <PairGuest ticket={t} currency={b.currency} />}
+      {canServe && t.status === 'Ready' && (
+        <button
+          className={action}
+          disabled={op.pending || serve.isPending}
+          onClick={() => {
+            if (t.collectedBy) serve.mutate();
+            else op.run('ticket/' + t.id + (t.acknowledgedUtc ? '/collect' : '/acknowledge'));
+          }}
+        >
+          {t.collectedBy
+            ? 'Mark served'
+            : t.acknowledgedUtc
+              ? 'Confirm collection'
+              : 'Acknowledge ready order'}
+        </button>
+      )}
+      {(op.error || serve.isError) && <p role="alert">{op.error || problem(serve.error)}</p>}
+    </article>
+  );
+}
+
+type Line = { dish: Dish; quantity: number; notes: string };
+function NewTicket({ seat }: { seat: Seat }) {
+  const [search, setSearch] = useState('');
+  const [lines, setLines] = useState<Line[]>([]);
+  const [instructions, note] = useState('');
+  const [requestId, key] = useState(() => crypto.randomUUID());
+  const [sent, setSent] = useState<number>();
+  const op = useOperation<{ orderNumber: number }>();
+  const menu = useQuery({
+    queryKey: ['staff-menu', seat.tableId],
+    queryFn: async () => (await apiClient.get<Dish[]>('/dining/menu/' + seat.tableId)).data,
+  });
+  const matches =
+    menu.data?.filter(
+      (d) =>
+        d.name.toLowerCase().includes(search.trim().toLowerCase()) ||
+        d.code.startsWith(search.trim().toUpperCase()),
+    ) ?? [];
+  const count = lines.reduce((s, x) => s + x.quantity, 0);
+  function add(dish: Dish) {
+    const found = lines.find((x) => x.dish.id === dish.id);
+    if (count >= 30 || found?.quantity === 10) return;
+    setLines(
+      found
+        ? lines.map((x) => (x === found ? { ...x, quantity: x.quantity + 1 } : x))
+        : [...lines, { dish, quantity: 1, notes: '' }],
+    );
+    setSearch('');
+    setSent(undefined);
+  }
+  return (
+    <section className={panel}>
+      <h3 className="font-semibold">Take an order</h3>
+      <fieldset disabled={op.pending} className="space-y-3">
+        <label>
+          Find a dish or enter its code
+          <input
+            className={field}
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && matches.length === 1) add(matches[0]);
+            }}
+          />
+        </label>
+        {menu.isLoading ? (
+          'Loading dishes…'
+        ) : menu.isError ? (
+          <button onClick={() => menu.refetch()}>Retry loading menu</button>
+        ) : !matches.length ? (
+          'No available dishes match.'
+        ) : null}
+        <div className="max-h-64 overflow-y-auto divide-y divide-slate-100">
+          {matches.map((d) => (
+            <button
+              key={d.id}
+              className="flex w-full flex-wrap items-center gap-2 py-3 text-left text-sm hover:bg-slate-50 disabled:opacity-50"
+              disabled={count >= 30 || lines.some((x) => x.dish.id === d.id && x.quantity >= 10)}
+              onClick={() => add(d)}
+            >
+              <DishPhoto src={d.imageUrl} size={128} className="size-10 rounded-md" />
+              <span className="grid">
+                <strong>{d.name}</strong>
+                <small className="font-mono text-slate-500">{d.code}</small>
+              </span>
+              <span className="ml-auto">+ {money(d.price, d.currency)}</span>
+            </button>
+          ))}
+        </div>
+        {lines.map((x) => (
+          <div key={x.dish.id} className="border-t pt-3">
+            <div className="flex items-center gap-2">
+              <strong className="mr-auto">{x.dish.name}</strong>
+              <button
+                className={secondary}
+                aria-label={'Remove one ' + x.dish.name}
+                onClick={() =>
+                  setLines(
+                    lines
+                      .map((y) => (x === y ? { ...x, quantity: x.quantity - 1 } : y))
+                      .filter((y) => y.quantity),
+                  )
+                }
+              >
+                −
+              </button>
+              {x.quantity}
+              <button
+                className={secondary}
+                aria-label={'Add one ' + x.dish.name}
+                onClick={() => add(x.dish)}
+              >
+                +
+              </button>
+            </div>
+            <input
+              className={field}
+              aria-label={x.dish.name + ' notes'}
+              placeholder="Dish notes"
+              maxLength={500}
+              value={x.notes}
+              onChange={(e) =>
+                setLines(lines.map((y) => (x === y ? { ...x, notes: e.target.value } : y)))
+              }
+            />
+          </div>
+        ))}
+        {!!lines.length && (
+          <>
+            <label>
+              Instructions or allergies
+              <input
+                className={field}
+                maxLength={500}
+                value={instructions}
+                onChange={(e) => note(e.target.value)}
+              />
+            </label>
+            <button
+              className={action + ' w-full'}
+              onClick={() =>
+                op.run(
+                  seat.id + '/tickets',
+                  {
+                    requestId,
+                    instructions,
+                    items: lines.map((x) => ({
+                      menuItemId: x.dish.id,
+                      quantity: x.quantity,
+                      notes: x.notes,
+                    })),
+                  },
+                  (result) => {
+                    setSent(result.orderNumber);
+                    setLines([]);
+                    note('');
+                    key(crypto.randomUUID());
+                  },
+                )
+              }
+            >
+              Send to kitchen ·{' '}
+              {money(
+                lines.reduce((s, x) => s + x.dish.price * x.quantity, 0),
+                lines[0].dish.currency,
+              )}
+            </button>
+          </>
+        )}
+      </fieldset>
+      {sent && <p role="status">Ticket #{sent} sent to the kitchen.</p>}
+      {op.error && <p role="alert">{op.error}</p>}
+    </section>
+  );
+}
+
+export function Floor({ cashier = false }: { cashier?: boolean }) {
+  const [params, setParams] = useSearchParams();
+  const query = useBoard();
+  const manager = useAuthStore((s) => s.user?.role === 'RestaurantOwner' || s.user?.role === 'RestaurantManager');
+  const op = useOperation();
+  useOrderUpdates();
+  const b = query.data;
+  if (!b)
+    return (
+      <StaffLayout>
+        <p role="status">{query.isError ? problem(query.error) : 'Loading tables…'}</p>
+      </StaffLayout>
+    );
+  if (cashier && !b.canCash)
+    return (
+      <StaffLayout>
+        <p>Cashier access is required. Ask the owner to assign you the Cashier role under Staff.</p>
+      </StaffLayout>
+    );
+  const tables = b.tables.filter((t) => !cashier || b.seats.some((s) => s.tableId === t.id));
+  const multipleBranches = new Set(tables.map((t) => t.branch)).size > 1;
+  const table =
+    tables.find((t) => t.id === params.get('table')) ??
+    (cashier
+      ? tables.find((t) => b.seats.some((s) => s.tableId === t.id && s.requestedUtc))
+      : undefined) ??
+    tables[0];
+  const seat = b.seats.find((s) => s.tableId === table?.id);
+  const waiter = b.team.find((u) => u.id === seat?.waiterId);
+  function selectTable(id: string) {
+    setParams({ table: id });
+    op.reset();
+  }
+  const canServe = manager || seat?.waiterId === b.actor;
+  return (
+    <StaffLayout>
+      <header className="service-title mb-6 print:hidden">
+        <h1>{cashier ? 'Cashier' : 'Table service'}</h1>
+        <span className="text-sm text-slate-600">
+          {b.seats.length} occupied · {b.seats.filter((s) => s.requestedUtc).length} bills requested
+        </span>
+      </header>
+      {query.isError && <p role="alert">Connection interrupted. Refresh before continuing.</p>}
+      <div className={seat ? 'service-with-seat' : 'space-y-5'}>
+        {tables.length > 0 && (
+          <nav aria-label="Dining tables" className="staff-tables print:hidden">
+            <select className={field} aria-label="Switch table" value={table.id}
+              onChange={(event) => selectTable(event.target.value)}>
+              {tables.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {multipleBranches ? t.branch + ' / ' : ''}{t.label} - {tableStatus(b.seats.find((x) => x.tableId === t.id))}
+                </option>
+              ))}
+            </select>
+            {tables.map((t) => {
+              const s = b.seats.find((x) => x.tableId === t.id);
+              return (
+                <button
+                  key={t.id}
+                  aria-pressed={table.id === t.id}
+                  type="button"
+                  onClick={() => selectTable(t.id)}
+                >
+                  <strong className="block">{t.label}</strong>
+                  {multipleBranches && <small>{t.branch}</small>}
+                  <span className="table-state" data-state={tableStatus(s)}>{tableStatus(s)}</span>
+                  {s && s.tickets.length > 0 && <span>{money(total(s), b.currency)}</span>}
+                </button>
+              );
+            })}
+          </nav>
+        )}
+        <div className="min-w-0 space-y-5">
+          {!table && (
+            <section className="staff-blank print:hidden">
+              <h2>{cashier ? 'No open bills' : 'No active tables'}</h2>
+              {cashier ? 'Occupied tables will appear here for checkout.' :
+                manager ? <Link className="underline" to="/tables">Add a dining table</Link> : 'Ask a manager to set up a table.'}
+            </section>
+          )}
+          {table && (
+            <section className={panel + ' print:hidden'} key={'assignment-' + (seat?.id ?? table.id)}>
+              <div className="service-title">
+                <h2 className="text-lg font-semibold">{table.label}</h2>
+                <span>{waiter ? 'Waiter: ' + waiter.name : table.branch}</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {!cashier && (!seat?.waiterId || manager) && (
+                  <form
+                    className="flex max-w-full flex-wrap items-center gap-3"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      op.run('assign', {
+                        tableId: table.id,
+                        seatId: seat?.id,
+                        waiterId: new FormData(e.currentTarget).get('waiter') ?? b.actor,
+                      });
+                    }}
+                  >
+                    {manager && (
+                      <select
+                        aria-label="Assigned waiter"
+                        name="waiter"
+                        className={secondary}
+                        defaultValue={seat?.waiterId ?? b.actor}
+                      >
+                        {b.team.map((u) => (
+                          <option key={u.id} value={u.id}>
+                            {u.name}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                    <button className={action} disabled={op.pending}>
+                      {seat?.waiterId ? 'Assign waiter' : seat ? 'Take table' : 'Seat guests'}
+                    </button>
+                  </form>
+                )}
+                {!cashier && seat && canServe && (
+                  <button
+                    className={secondary}
+                    disabled={op.pending}
+                    onClick={() =>
+                      op.run(
+                        seat.id +
+                          (!seat.tickets.length
+                            ? '/release'
+                            : seat.requestedUtc
+                              ? '/reopen'
+                              : '/request'),
+                      )
+                    }
+                  >
+                    {!seat.tickets.length
+                      ? 'Release table'
+                      : seat.requestedUtc
+                        ? 'Reopen ordering'
+                        : 'Request bill'}
+                  </button>
+                )}
+                {seat && b.canCash && (!cashier || manager) && (
+                  <Link
+                    className="text-sm underline"
+                    to={(cashier ? '/floor' : '/cashier') + '?table=' + table.id}
+                  >
+                    {cashier ? 'View table' : 'Go to cashier'}
+                  </Link>
+                )}
+              </div>
+              {op.error && <p role="alert">{op.error}</p>}
+            </section>
+          )}
+          {cashier ? (
+            <Cashier key={params.get('table') ?? 'default'} board={b} seat={seat} manager={manager} />
+          ) : (
+            seat && (
+              <div key={'tickets-' + seat.id} className={seat.waiterId && canServe && !seat.requestedUtc && seat.tickets.length
+                ? 'grid items-start gap-5 min-[1380px]:grid-cols-2' : 'space-y-5'}>
+                {seat.waiterId && canServe && !seat.requestedUtc && <NewTicket seat={seat} />}
+                <div className="space-y-3">
+                  {seat.tickets.map((t) => (
+                    <StaffTicket key={t.id} ticket={t} board={b} canServe={canServe} />
+                  ))}
+                </div>
+              </div>
+            )
+          )}
+        </div>
+      </div>
+    </StaffLayout>
+  );
+}

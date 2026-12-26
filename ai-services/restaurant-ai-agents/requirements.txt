@@ -1,0 +1,17 @@
+# Core & API
+fastapi==0.115.8
+uvicorn[standard]==0.34.0
+pydantic==2.10.6
+pydantic-settings==2.7.1
+python-dotenv==1.0.1
+httpx==0.28.1
+
+# Google Gemini & LangGraph
+google-genai==1.3.0
+langgraph==0.2.74
+langchain-core==0.3.37
+
+# Testing & Quality
+pytest==8.3.4
+pytest-asyncio==0.25.3
+ruff==0.9.6
