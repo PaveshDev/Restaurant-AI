@@ -50,7 +50,31 @@ public sealed partial class PublicScanAndIsolationIntegrationTests
             }
             var seats = (await cashier.GetFromJsonAsync<JsonElement>("/api/dining")).GetProperty("seats");
             var path = "/api/dining/" + seats[0].GetProperty("id").GetGuid();
-            var selection = new { phones };
+            async Task<string> RequestCode()
+            {
+                (await cashier.PostAsJsonAsync(path + "/request", new {})).EnsureSuccessStatusCode();
+                var response = await cashier.PostAsJsonAsync(path + "/bill-code", new {});
+                return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString()!;
+            }
+            if (visit == 1)
+            {
+                var legacy = await cashier.PostAsJsonAsync($"/api/loyalty/orders/{phones.Keys.Single()}/paid", new {});
+                Assert.Equal(HttpStatusCode.Conflict, legacy.StatusCode);
+                Assert.False((await cashier.PostAsJsonAsync(path + "/quote", new { phones })).IsSuccessStatusCode);
+                var old = await RequestCode();
+                (await cashier.PostAsJsonAsync(path + "/reopen", new {})).EnsureSuccessStatusCode();
+                Assert.NotEqual(old, await RequestCode());
+                Assert.False((await cashier.PostAsJsonAsync(path + "/quote", new { phones, billCode = old })).IsSuccessStatusCode);
+            }
+            var selection = new { phones, billCode = await RequestCode() };
+            if (visit == 1)
+            {
+                var found = await cashier.PostAsJsonAsync("/api/dining/find-bill", new { selection.billCode });
+                var mismatch = await cashier.PostAsJsonAsync($"/api/dining/{Guid.NewGuid()}/quote", selection);
+                Assert.Equal(HttpStatusCode.Conflict, mismatch.StatusCode);
+                Assert.Equal(seats[0].GetProperty("id").GetGuid(),
+                    (await found.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid());
+            }
             var preview = await cashier.PostAsJsonAsync(path + "/quote", selection);
             preview.EnsureSuccessStatusCode();
             var q = await preview.Content.ReadFromJsonAsync<JsonElement>();
@@ -60,8 +84,16 @@ public sealed partial class PublicScanAndIsolationIntegrationTests
             Assert.Equal(expected, receipt.GetProperty("amounts").GetProperty("total").GetDecimal());
             Assert.Equal(visit - 1, await Visits());
             var tender = new { selection, shiftId, version = q.GetProperty("version").GetString(), cash = expected, card = 0 };
+            if (visit == 1)
+            {
+                var wrong = tender with { selection = selection with { billCode = "INVALID!" } };
+                Assert.False((await cashier.PostAsJsonAsync(path + "/settle", wrong)).IsSuccessStatusCode);
+                Assert.Equal(0, await Visits());
+            }
             var pay = await cashier.PostAsJsonAsync(path + "/settle", tender);
             pay.EnsureSuccessStatusCode();
+            if (visit == 1)
+                Assert.Equal(HttpStatusCode.Conflict, (await cashier.PostAsJsonAsync("/api/dining/find-bill", new { selection.billCode })).StatusCode);
             Assert.False((await cashier.PostAsJsonAsync(path + "/settle", tender)).IsSuccessStatusCode);
             Assert.Equal(visit, await Visits());
             // Simulate earlier visits without hitting the per-table ten-minute safety limit.

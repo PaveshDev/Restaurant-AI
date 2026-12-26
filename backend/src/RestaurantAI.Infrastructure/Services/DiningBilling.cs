@@ -11,7 +11,48 @@ public sealed partial class DiningService
     public record Rates(decimal Service, decimal Tax);
     public record Rule(string Title, decimal Percent, Guid? FreeItem);
     public record Drawer(decimal Amount, Guid? ShiftId);
-    public record Selection(Guid? Ticket, string? Code, Dictionary<Guid, string>? Phones = null);
+    public record Selection(Guid? Ticket, string? Code, Dictionary<Guid, string>? Phones = null, string? BillCode = null);
+    public record BillLookup(string BillCode);
+
+    // Bind the handoff to this request, even when the same table is reopened.
+    // Derive a separate key so all API instances can validate the same codes.
+    private string BillCode(Seating seat)
+    {
+        if (seat.RequestedUtc is not DateTime requested)
+            throw new ConflictException("Ask the waiter to request the bill first.");
+        var secret = configuration["JWT_SECRET"] ?? configuration["Jwt:Secret"];
+        if (string.IsNullOrWhiteSpace(secret)) throw new InvalidOperationException("Missing signing key.");
+        var key = System.Security.Cryptography.HMACSHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes(secret), "restaurantai/bill-handoff/v1"u8);
+        var data = FormattableString.Invariant($"{seat.TenantId:N}/{seat.Id:N}/{requested.Ticks}");
+        var hash = System.Security.Cryptography.HMACSHA256.HashData(key, System.Text.Encoding.UTF8.GetBytes(data));
+        return Convert.ToHexString(hash.AsSpan(0, 4));
+    }
+
+    public async Task<object> ShowBillCode(Guid id, bool manager)
+    {
+        var seat = await Seat(id);
+        Own(seat, manager);
+        return new { code = BillCode(seat) };
+    }
+
+    private async Task<Seating> MatchBill(string? code, Guid? expected = null)
+    {
+        var value = code?.Trim().ToUpperInvariant();
+        if (value?.Length != 8) throw new DomainException("Enter the waiter's 8-character bill code.");
+        var requested = await Open.Where(s => s.RequestedUtc != null).ToListAsync(Ct);
+        var matches = requested.Where(s => BillCode(s) == value).Take(2).ToArray();
+        if (matches.Length != 1 || expected.HasValue && matches[0].Id != expected)
+            throw new ConflictException("No unique matching bill. Check the code with the waiter.");
+        return matches[0];
+    }
+
+    public async Task<object> FindBill(BillLookup input)
+    {
+        await RequireCashier();
+        var seat = await MatchBill(input.BillCode);
+        return new { seat.Id, seat.TableId, seat.RequestedUtc };
+    }
     public record MemberVisit(int[] Tickets, int Visit, int ItemPercent, int BillPercent, decimal Discount);
     record Priced(Receipt Receipt, CustomerReward? Reward, string Version, Dictionary<Guid, decimal> Discounts,
         Dictionary<int, string> Guests);
@@ -168,7 +209,7 @@ public sealed partial class DiningService
     public async Task<object> Quote(Guid id, Selection input)
     {
         await RequireCashier();
-        await Seat(id);
+        await MatchBill(input.BillCode, id);
         var quote = await Price(await Tickets(id).ToListAsync(Ct), input);
         return new { quote.Receipt, quote.Version, quote.Guests };
     }
@@ -184,7 +225,7 @@ public sealed partial class DiningService
         var result = await messages.Locked(async () =>
         {
         await RequireCashier();
-        var seat = await Seat(id);
+        var seat = await MatchBill(input.Selection.BillCode, id);
         await RequireShift(input.ShiftId);
         var orders = await Tickets(id).ToListAsync(Ct);
         if (orders.Any(o => o.Status is not (OrderStatus.Served or OrderStatus.Completed)))

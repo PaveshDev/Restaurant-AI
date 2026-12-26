@@ -21,6 +21,56 @@ import {
 } from './dining';
 import { Cashier } from './Cashier';
 
+type BillMatch = Pick<Seat, 'id' | 'tableId' | 'requestedUtc'>;
+
+function WaiterCode({ seat, label }: { seat: Seat; label: string }) {
+  const [code, reveal] = useState('');
+  const op = useOperation<{ code: string }>();
+  return (
+    <div className="mt-3 rounded-lg bg-emerald-50 p-4 text-emerald-950">
+      <p className="mb-2 text-sm">Confirm the orders at {label}. Give this code only to the guest paying for the whole table.</p>
+      {code && (
+        <p role="status" className="mb-2 font-mono text-2xl font-bold tracking-widest">
+          {code.slice(0, 4)} {code.slice(4)}
+        </p>
+      )}
+      <button className={secondary} disabled={op.pending} onClick={() =>
+        code ? reveal('') : op.run(seat.id + '/bill-code', {}, (result) => reveal(result.code))}>
+        {code ? 'Hide bill code' : op.pending ? 'Checking bill…' : 'Show bill code'}
+      </button>
+      {op.error && <p role="alert">{op.error}</p>}
+    </div>
+  );
+}
+
+function FindBill({ onMatch }: { onMatch: (match: BillMatch, code: string) => void }) {
+  const [code, enter] = useState('');
+  const op = useOperation<BillMatch>();
+  return (
+    <form className={panel + ' mb-4 print:hidden'} onSubmit={(event) => {
+      event.preventDefault();
+      op.run('find-bill', { billCode: code }, (match) => onMatch(match, code));
+    }}>
+      <label htmlFor="bill-code" className="font-semibold">Find a bill</label>
+      <p className="mb-3 text-sm text-slate-600" id="bill-help">Ask for the waiter’s bill code. If it’s missing, ask the waiter to confirm the table in person.</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="min-w-0 flex-1 basis-44 sm:max-w-xs">
+          <input className={field + ' font-mono tracking-widest'} id="bill-code" aria-describedby="bill-help"
+            aria-label="Bill code" placeholder="8 characters" autoComplete="off" required disabled={op.pending}
+            value={code} onChange={(e) => {
+              enter(e.target.value.toUpperCase().replace(/\s/g, ''));
+              op.reset();
+            }} />
+        </div>
+        <button className={action} disabled={op.pending || code.length !== 8}>
+          {op.pending ? 'Checking…' : 'Find bill'}
+        </button>
+      </div>
+      {op.error && <p className="mt-2 text-sm text-red-800" role="alert">{op.error}</p>}
+    </form>
+  );
+}
+
 export function ServiceAlerts() {
   const { data: b } = useBoard();
   const manager = useAuthStore((s) => s.user?.role === 'RestaurantOwner' || s.user?.role === 'RestaurantManager');
@@ -269,6 +319,7 @@ function NewTicket({ seat }: { seat: Seat }) {
 
 export function Floor({ cashier = false }: { cashier?: boolean }) {
   const [params, setParams] = useSearchParams();
+  const [match, setMatch] = useState<(BillMatch & { code: string })>();
   const query = useBoard();
   const manager = useAuthStore((s) => s.user?.role === 'RestaurantOwner' || s.user?.role === 'RestaurantManager');
   const op = useOperation();
@@ -297,10 +348,13 @@ export function Floor({ cashier = false }: { cashier?: boolean }) {
   const seat = b.seats.find((s) => s.tableId === table?.id);
   const waiter = b.team.find((u) => u.id === seat?.waiterId);
   function selectTable(id: string) {
+    setMatch(undefined);
     setParams({ table: id });
     op.reset();
   }
   const canServe = manager || seat?.waiterId === b.actor;
+  const verified = match && seat?.id === match.id && seat.requestedUtc && seat.requestedUtc === match.requestedUtc
+    ? match.code : undefined;
   return (
     <StaffLayout>
       <header className="service-title mb-6 print:hidden">
@@ -310,6 +364,17 @@ export function Floor({ cashier = false }: { cashier?: boolean }) {
         </span>
       </header>
       {query.isError && <p role="alert">Connection interrupted. Refresh before continuing.</p>}
+      {cashier && tables.length > 0 && (verified ? (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-emerald-50 p-4 text-emerald-950 print:hidden">
+          <strong role="status">Bill matched · {table.label}</strong>
+          <button className={secondary} onClick={() => setMatch(undefined)}>Find another bill</button>
+        </div>
+      ) : (
+        <FindBill onMatch={(found, code) => {
+          selectTable(found.tableId);
+          setMatch({ ...found, code });
+        }} />
+      ))}
       <div className={seat ? 'service-with-seat' : 'space-y-5'}>
         {tables.length > 0 && (
           <nav aria-label="Dining tables" className="staff-tables print:hidden">
@@ -416,11 +481,14 @@ export function Floor({ cashier = false }: { cashier?: boolean }) {
                   </Link>
                 )}
               </div>
+              {!cashier && canServe && seat?.requestedUtc && (
+                <WaiterCode key={seat.id + seat.requestedUtc} seat={seat} label={table.label} />
+              )}
               {op.error && <p role="alert">{op.error}</p>}
             </section>
           )}
           {cashier ? (
-            <Cashier key={params.get('table') ?? 'default'} board={b} seat={seat} manager={manager} />
+            <Cashier key={params.get('table') ?? 'default'} board={b} seat={seat} manager={manager} billCode={verified} />
           ) : (
             seat && (
               <div key={'tickets-' + seat.id} className={seat.waiterId && canServe && !seat.requestedUtc && seat.tickets.length

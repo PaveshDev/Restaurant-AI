@@ -125,17 +125,8 @@ public sealed class LoyaltyService(ApplicationDbContext db, NotificationService 
                 throw new ConflictException("Order already paid.");
             return new { order.PaidUtc, order.CustomerId };
         }
-        if (order.SeatingId is Guid seatingId)
-        {
-            var visit = await db.Set<Seating>().SingleAsync(x => x.Id == seatingId, Ct);
-            var restaurant = await messages.RestaurantAsync(Ct);
-            if (visit.WaiterId != null || visit.RequestedUtc != null || restaurant.ServicePercent != 0 ||
-                restaurant.TaxPercent != 0 || await db.Orders.AnyAsync(x => x.SeatingId == seatingId &&
-                    x.Id != id && x.Status != OrderStatus.Cancelled, Ct) ||
-                await db.Set<TillShift>().AnyAsync(x => x.ClosedUtc == null, Ct))
-                throw new ConflictException("Use the cashier for this table.");
-            if (operation == "paid") visit.ClosedUtc = messages.Now;
-        }
+        if (order.SeatingId != null)
+            throw new ConflictException("Use the cashier and the waiter's bill code for this table.");
         if (request.CustomerId is Guid link && link != order.CustomerId)
         {
             if (!await db.Customers.AnyAsync(x => x.Id == link && !x.Anonymised, Ct)) throw new NotFoundException("Customer unavailable.");

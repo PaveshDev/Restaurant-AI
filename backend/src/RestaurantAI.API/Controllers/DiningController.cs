@@ -42,8 +42,14 @@ public sealed class DiningController(DiningService service) : ControllerBase
     [AllowAnonymous, HttpPost("~/api/public/orders/{trackingToken}/bill")]
     public Task<bool> RequestBill(string trackingToken) => service.GuestBill(trackingToken);
     [HttpGet("register")] public Task<object> Register() => service.Register();
-    [HttpPost("{id:guid}/quote")] public Task<object> Preview(Guid id, Selection input) => service.Quote(id, input);
-    [HttpPost("{id:guid}/settle")] public Task<Guid> Pay(Guid id, Tender input) => service.Settle(id, input);
+    [Authorize(Roles = FloorTeam)]
+    [HttpPost("{id:guid}/bill-code")] public Task<object> ShowCode(Guid id) => service.ShowBillCode(id, Manager);
+    [HttpPost("find-bill"), EnableRateLimiting("checkout")]
+    public Task<object> Find(BillLookup input) => service.FindBill(input);
+    [HttpPost("{id:guid}/quote"), EnableRateLimiting("checkout")]
+    public Task<object> Preview(Guid id, Selection input) => service.Quote(id, input);
+    [HttpPost("{id:guid}/settle"), EnableRateLimiting("checkout")]
+    public Task<Guid> Pay(Guid id, Tender input) => service.Settle(id, input);
     [HttpPost("drawer")] public Task<Guid> Shift(Drawer input) => service.DrawerChange(input);
     [HttpPost("rates"), Authorize(Roles = Managers)] public Task<bool> Update(Rates input) => service.Configure(input);
     [HttpPost("benefits"), Authorize(Roles = Managers)] public Task<bool> Offer(Rule input) => service.Map(input);

@@ -75,7 +75,7 @@ function Slip({ receipt: r, sale }: { receipt: Receipt; sale?: Sale }) {
     </article>
   );
 }
-function Checkout({ seat, shift, saved, currency }: { currency: string; seat: Seat; shift?: Shift; saved: (id: string) => void }) {
+function Checkout({ seat, shift, saved, currency, billCode }: { currency: string; seat: Seat; shift?: Shift; saved: (id: string) => void; billCode: string }) {
   const [ticket, choose] = useState('');
   const [code, enter] = useState('');
   const [quote, set] = useState<Quote>();
@@ -86,6 +86,7 @@ function Checkout({ seat, shift, saved, currency }: { currency: string; seat: Se
   const [phones, setPhones] = useState<Record<string, string>>({});
   const members = seat.tickets.filter((t) => t.linked || phones[t.id]?.trim());
   const selection = {
+    billCode,
     ticket: ticket || null, code: code.trim(),
     phones: Object.fromEntries(members.filter((t) => !t.linked).map((t) => [t.id, phones[t.id].trim()])),
   };
@@ -97,9 +98,11 @@ function Checkout({ seat, shift, saved, currency }: { currency: string; seat: Se
     <section className={panel}>
       <div className="space-y-3 print:hidden">
         <h3 className="font-semibold">Table bill · {seat.tickets.length} {seat.tickets.length === 1 ? 'ticket' : 'tickets'}</h3>
+        <p className="text-sm text-slate-600">One payment closes the whole table. Confirm each ticket with the guests.</p>
         {seat.tickets.map((t) => (
           <div key={t.id} className="text-sm">
             #{t.orderNumber} · {t.guest ?? (t.linked ? 'Member' : 'No points account')} · {t.status}
+            <p className="text-slate-600">{t.items.map((item) => item.quantity + ' × ' + item.name).join(', ')}</p>
             {!t.linked && (
               <div className="mt-2 rounded-lg border border-slate-200 p-3">
                 <label className="block font-medium">
@@ -376,7 +379,7 @@ function Policies({ board: b, register: r }: { board: Board; register: Register 
   );
 }
 
-export function Cashier({ board: b, seat, manager }: { board: Board; seat?: Seat; manager: boolean }) {
+export function Cashier({ board: b, seat, manager, billCode }: { board: Board; seat?: Seat; manager: boolean; billCode?: string }) {
   const q = useQuery({
     queryKey: ['register', b.actor],
     queryFn: async () => (await apiClient.get<Register>('/dining/register')).data,
@@ -459,8 +462,8 @@ export function Cashier({ board: b, seat, manager }: { board: Board; seat?: Seat
           )}
         </section>
       ) : (
-        seat &&
-        seat.tickets.length > 0 && <Checkout currency={b.currency} key={seat.id} seat={seat} shift={shift} saved={view} />
+        seat && billCode &&
+        seat.tickets.length > 0 && <Checkout currency={b.currency} key={seat.id + billCode} seat={seat} billCode={billCode} shift={shift} saved={view} />
       )}
       {r.recent.length > 0 && <details className={panel + ' print:hidden'}>
         <summary className="cursor-pointer font-semibold">Recent receipts · {r.recent.length}</summary>
