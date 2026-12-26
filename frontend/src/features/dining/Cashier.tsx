@@ -247,6 +247,9 @@ function Checkout({ seat, shift, saved, currency, billCode, initial }: { initial
                 <div key={visit.tickets[0]}>#{visit.tickets.join(', #')} &middot; Visit {visit.visit} &middot; {visit.discount > 0 ? 'Saved ' + money(visit.discount, currency) : 'No visit discount'}</div>
               ))}
               <p className="font-semibold">Total due &middot; {money(due, currency)}</p>
+              {ticket && code.trim() && quote.receipt.offer && (
+                <p>Reward applied to this preview. The code is used when payment is recorded.</p>
+              )}
             </div>
           )}
           {ready && shift && quote.version && (!ticket || code.trim()) && (

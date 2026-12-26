@@ -8,6 +8,7 @@ import { useAuthStore } from '@/store/authStore';
 import { action, field, panel, money, type Order } from '../orders/orderClient';
 import { problem, download } from './requests';
 export type Reward = {
+  checkout?: { dish?: string; percent: number } | null;
   id: string;
   title: string;
   code: string;
@@ -276,7 +277,7 @@ export function Loyalty() {
                 {guest.name} · {guest.balance} points
               </h3>
               <p>Apply the discount at the till. Each code can be used once.</p>
-              <div className="flex flex-wrap gap-3">
+              {guest.rewards.some((r) => r.status === 'Active' && !r.checkout) && <div className="flex flex-wrap gap-3">
                 <label>
                   Branch
                   <select
@@ -310,7 +311,7 @@ export function Loyalty() {
                       ))}
                   </select>
                 </label>
-              </div>
+              </div>}
               {!guest.rewards.length && <p>No rewards issued.</p>}
               {guest.rewards.map((r) => (
                 <div
@@ -324,7 +325,13 @@ export function Loyalty() {
                       {r.status} · Expires {new Date(r.expiresAtUtc).toLocaleString()}
                     </p>
                   </div>
-                  {r.status === 'Active' && (
+                  {r.status === 'Active' && r.checkout && (
+                    <div className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-950">
+                      <strong>{r.checkout.dish ? 'One free ' + r.checkout.dish : r.checkout.percent + '% off the ticket'}</strong>
+                      <p>Enter the code under Discounts at the cashier. Payment uses the code.</p>
+                    </div>
+                  )}
+                  {r.status === 'Active' && !r.checkout && (
                     <button
                       className={action}
                       onClick={async () => {
@@ -399,14 +406,14 @@ export function Loyalty() {
                   <button
                     key={i.id}
                     className={action + ' w-full'}
-                    disabled={guest.balance < i.cost}
+                    disabled={guest.balance < i.cost || work.isPending}
                     onClick={async () => {
                       if (await ask({
-                        title: 'Exchange points?', message: 'This deducts points from the member balance.',
+                        title: 'Exchange points?', message: 'Points are deducted now. The new reward code is valid for ' + i.days + ' days.',
                         details: [['Member', guest.name], ['Reward', i.name], ['Cost', i.cost + ' points']],
                         total: ['New balance', (guest.balance - i.cost) + ' points'], action: 'Exchange points',
                       }))
-                        post('customers/' + guest.id + '/exchange/' + i.id);
+                        post('customers/' + guest.id + '/exchange/' + i.id, {}, 'Points exchanged. The new code appears under the customer’s rewards.');
                     }}
                   >
                     {i.name} · {i.cost} pts

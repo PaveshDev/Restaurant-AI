@@ -83,7 +83,11 @@ public sealed class LoyaltyService(ApplicationDbContext db, NotificationService 
         var now = messages.Now;
         var list = await db.CustomerRewards.Where(x => x.CustomerId == id &&
             (!active || x.Status == RewardStatus.Active && x.ExpiresAtUtc > now)).OrderByDescending(x => x.IssuedAtUtc).ToListAsync(Ct);
+        var rules = await db.Set<Benefit>().Select(b => new { b.Title, b.Percent,
+            dish = db.MenuItems.Where(i => i.Id == b.FreeItem).Select(i => i.Name).FirstOrDefault() })
+            .ToDictionaryAsync(b => b.Title, Ct);
         return list.Select(x => new { x.Id, x.Title, x.Code, x.ExpiresAtUtc,
+            checkout = rules.GetValueOrDefault(x.Title),
             status = x.Status == RewardStatus.Active && x.ExpiresAtUtc <= now ? "Expired" : x.Status.ToString() });
     }
 
@@ -142,7 +146,12 @@ public sealed class LoyaltyService(ApplicationDbContext db, NotificationService 
     }, Ct);
 
     public record RedeemRequest(Guid? OrderId, Guid? BranchId);
-    public Task<object> Redeem(Guid id, RedeemRequest input) => messages.Locked(() => ApplyReward(id, input), Ct);
+    public Task<object> Redeem(Guid id, RedeemRequest input) => messages.Locked(async () =>
+    {
+        if (await db.CustomerRewards.AnyAsync(r => r.Id == id && db.Set<Benefit>().Any(b => b.Title == r.Title), Ct))
+            throw new DomainException("Enter this reward code at checkout so the discount is included in the bill.");
+        return await ApplyReward(id, input);
+    }, Ct);
 
     internal async Task<object> ApplyReward(Guid id, RedeemRequest input)
     {

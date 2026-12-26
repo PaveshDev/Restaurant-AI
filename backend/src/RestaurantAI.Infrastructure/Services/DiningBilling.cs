@@ -219,6 +219,11 @@ public sealed partial class DiningService
             discount = rule.FreeItem.HasValue
                 ? ticket.Items.SingleOrDefault(x => x.MenuItemId == rule.FreeItem)?.UnitPrice ?? 0
                 : Charges.Round(ticket.Total * rule.Percent / 100);
+            if (discount <= 0 && rule.FreeItem.HasValue)
+            {
+                var dish = await db.MenuItems.Where(i => i.Id == rule.FreeItem).Select(i => i.Name).FirstOrDefaultAsync(Ct);
+                throw new DomainException($"This reward requires {dish ?? "the eligible dish"} on ticket #{ticket.OrderNumber}. The code has not been used.");
+            }
             if (discount <= 0) throw new DomainException("This offer has no eligible discount on that ticket.");
         }
         if (reward != null) discounts[input.Ticket!.Value] = discount;
