@@ -301,6 +301,18 @@
   height: 100%;
   object-fit: contain;
 }
+/* Keep the denser cutouts smaller than the airy leaves and garnishes. */
+.lg-ingredient img:is([data-ingredient="beefCube"], [data-ingredient="eggHalf"],
+  [data-ingredient="friedEgg"], [data-ingredient="fishFry"], [data-ingredient="mutton"]) {
+  scale: .72;
+}
+.lg-ingredient img:is([data-ingredient="carrot"], [data-ingredient="onion"],
+  [data-ingredient="curryLeaves"], [data-ingredient="masalaChicken"], [data-ingredient="chilli"]) {
+  scale: .84;
+}
+.ingredient-4 img[data-ingredient], .ingredient-5 img[data-ingredient] {
+  rotate: 28deg;
+}
 .lg-ingredient:is(.ingredient-1, .ingredient-3, .ingredient-5) {
   --lift: -20px;
   --turn: -12deg;

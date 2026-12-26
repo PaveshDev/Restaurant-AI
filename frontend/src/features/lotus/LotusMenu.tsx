@@ -120,16 +120,16 @@ const itemVariants: Variants = {
 
 type PhotoKey = keyof typeof photos;
 const specials: { name: string; image: PhotoKey; accents: PhotoKey[]; colour: string }[] = [
-  { name: 'Vegetable Kottu', image: 'vegetable-kottu', accents: ['tomato', 'leaf', 'cucum'], colour: '#104937' },
+  { name: 'Vegetable Kottu', image: 'vegetable-kottu', accents: ['carrot', 'curryLeaves', 'onion', 'chilli', 'carrot', 'curryLeaves'], colour: '#104937' },
   { name: 'Double Burger', image: 'burger', accents: ['tomato', 'leaf', 'cucum'], colour: '#884123' },
   { name: 'Coconut Roti', image: 'coconut-roti', accents: ['leaf', 'tomato', 'mint'], colour: '#883f22' },
   { name: 'Golden Fries', image: 'fries', accents: ['fry', 'fry', 'fry'], colour: '#8a3619' },
   { name: 'Fresh Lime Juice', image: 'fresh-lime-juice', accents: ['ice', 'mint', 'lemon'], colour: '#176052' },
-  { name: 'Chicken Bites', image: 'chicken', accents: ['p1', 'p2', 'p3'], colour: '#97461c' },
+  { name: 'Chicken Bites', image: 'chicken', accents: ['p1', 'chilli', 'p2', 'curryLeaves', 'p3', 'lemon'], colour: '#97461c' },
   { name: 'Cookie Swirl', image: 'flurry', accents: ['flu1', 'flu2', 'flu3'], colour: '#43312a' },
   { name: 'Burger Combo', image: 'combo', accents: ['fry', 'tomato', 'ice'], colour: '#793427' },
   { name: 'Iced Cola', image: 'coco-cola', accents: ['ice', 'lemon', 'ice'], colour: '#4e3025' },
-  { name: 'Bites Duo', image: 'buckets', accents: ['p3', 'p2', 'p1'], colour: '#86441d' },
+  { name: 'Bites Duo', image: 'buckets', accents: ['p3', 'lemon', 'p2', 'chilli', 'p1', 'curryLeaves'], colour: '#86441d' },
   { name: 'Soda Trio', image: 'drinks-combo', accents: ['ice', 'lemon', 'mint'], colour: '#155760' },
   { name: 'Feast Box', image: 'mc-unlimited', accents: ['fry', 'ice', 'tomato'], colour: '#663225' },
 ];
@@ -154,10 +154,28 @@ const themes: Record<string, { colour: string; accents: PhotoKey[] }> = {
   Biryani: { colour: '#174b39', accents: ['mint', 'lemon', 'tomato'] },
   'Sawan Biriyani': { colour: '#743625', accents: ['lemon', 'mint', 'cucum'] },
   'Burgers & Buns': { colour: '#89411e', accents: ['tomato', 'leaf', 'cucum'] },
-  Rice: { colour: '#18574c', accents: ['cucum', 'tomato', 'leaf'] },
+  Rice: { colour: '#18574c', accents: ['carrot', 'chilli', 'onion'] },
   'Curries & Breads': { colour: '#773229', accents: ['mint', 'tomato', 'leaf'] },
-  'Chicken Sides': { colour: '#80411f', accents: ['lemon', 'leaf', 'tomato'] },
+  'Chicken Sides': { colour: '#80411f', accents: ['masalaChicken', 'chilli', 'curryLeaves', 'onion', 'lemon', 'chilli'] },
 };
+
+// Six positions around the plate. The upper left and right are most visible on phones.
+function floatingIngredients(dish: Dish, category: string): PhotoKey[] {
+  const name = dish.name.replace(portionSuffix, '').toLowerCase();
+  if (category === 'Biryani' || category === 'Sawan Biriyani') {
+    if (name.includes('fish')) return ['fishFry', 'lemon', 'curryLeaves', 'chilli', 'onion', 'mint'];
+    if (name.includes('mutton')) return ['mutton', 'chilli', 'mint', 'onion', 'curryLeaves', 'lemon'];
+    if (name.includes('beef')) return ['beefCube', 'mint', 'onion', 'chilli', 'beefCube', 'curryLeaves'];
+    if (name.includes('egg')) return ['eggHalf', 'mint', 'onion', 'chilli', 'eggHalf', 'curryLeaves'];
+    if (name.includes('rambo')) return ['chilli', 'p1', 'curryLeaves', 'onion', 'p2', 'mint'];
+    if (name.includes('chicken')) return ['masalaChicken', 'mint', 'onion', 'chilli', 'eggHalf', 'curryLeaves'];
+  }
+  if (name.includes('nasi goreng')) return ['friedEgg', 'chilli', 'cucum', 'carrot', 'onion', 'chilli'];
+  if (name.includes('chicken fried rice')) return ['carrot', 'masalaChicken', 'onion', 'chilli', 'carrot', 'curryLeaves'];
+  if (name.includes('chicken maharani')) return ['masalaChicken', 'curryLeaves', 'tomato', 'chilli', 'onion', 'mint'];
+  if (name.includes('chicken lollipop')) return ['masalaChicken', 'chilli', 'onion', 'curryLeaves', 'chilli', 'lemon'];
+  return themes[category].accents;
+}
 
 function Feature({ dishes }: { dishes: (Dish & { categoryName: string })[] }) {
   const [current, setCurrent] = useState(0);
@@ -174,7 +192,7 @@ function Feature({ dishes }: { dishes: (Dish & { categoryName: string })[] }) {
   const collections = Object.entries(themes).map(([category, theme]) =>
     groupPortions(dishes.filter((d) => d.categoryName === category)).flatMap(([dish]) =>
       dish.imageUrl?.includes('/restaurantai/lotus/')
-        ? [{ dish, ...theme, src: dish.imageUrl }]
+        ? [{ dish, colour: theme.colour, accents: floatingIngredients(dish, category), src: dish.imageUrl }]
         : [],
     ),
   );
@@ -187,19 +205,25 @@ function Feature({ dishes }: { dishes: (Dish & { categoryName: string })[] }) {
   }).concat(classics.slice(Math.floor(featured.length / 2)));
   const index = current % (slides.length || 1);
   const count = slides.length;
-  const nextPhoto = count > 1 ? photo(slides[(index + 1) % count].src, 960) : '';
+  const nextSlide = count > 1 ? slides[(index + 1) % count] : undefined;
+  const nextPhoto = nextSlide && photo(nextSlide.src, 960);
+  const nextAccents = nextSlide?.accents.map((key) => photo(photos[key], 400)).join(' ');
 
   useEffect(() => {
-    if (!nextPhoto || paused) return;
+    if (!nextPhoto || !nextAccents || paused) return;
     const next = new Image();
     next.src = nextPhoto;
+    for (const url of new Set(nextAccents.split(' '))) {
+      const image = new Image();
+      image.src = url;
+    }
     const timer = window.setInterval(() => {
       if (!next.complete || document.hidden || region.current?.querySelector('.lg-add button:is(:active, :focus-visible)')) return;
       setDirection(1);
       setCurrent((value) => (value + 1) % count);
     }, 4000);
     return () => window.clearInterval(timer);
-  }, [count, paused, nextPhoto]);
+  }, [count, paused, nextPhoto, nextAccents]);
 
   if (!slides.length) return null;
   const { dish, src, accents, colour } = slides[index];
@@ -347,13 +371,14 @@ function Feature({ dishes }: { dishes: (Dish & { categoryName: string })[] }) {
             </motion.div>
           </AnimatePresence>
           {/* Persistent wrappers keep the drift moving across dish changes. */}
-          {[...accents, ...accents].map((src, i) => (
+          {(accents.length === 3 ? [...accents, ...accents] : accents).map((src, i) => (
             <div key={i} className={'lg-ingredient ingredient-' + i}>
               <AnimatePresence custom={direction}>
                 <motion.img
                   key={key}
                   custom={direction}
                   src={photo(photos[src], 400)}
+                  data-ingredient={src}
                   alt=""
                   initial={
                     reduced
