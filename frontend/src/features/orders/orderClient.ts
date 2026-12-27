@@ -41,10 +41,12 @@ export function errorText(error: unknown) {
 }
 
 export function useOrderUpdates(token?: string) {
+  const waiter = useAuthStore(s => s.user?.role === 'RestaurantStaff');
   const client = useQueryClient();
   const [live, setLive] = useState(false);
   const [newOrder, setNewOrder] = useState<number>();
   useEffect(() => {
+    if (waiter && !token) return;
     let disposed = false;
     const hub = new URL(
       '/hubs/orders',
@@ -97,6 +99,6 @@ export function useOrderUpdates(token?: string) {
       disposed = true;
       void active?.stop();
     };
-  }, [client, token]);
+  }, [client, token, waiter]);
   return { live, newOrder, dismiss: () => setNewOrder(undefined) };
 }

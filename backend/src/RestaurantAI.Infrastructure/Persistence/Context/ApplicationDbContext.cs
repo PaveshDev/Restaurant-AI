@@ -15,6 +15,7 @@ namespace RestaurantAI.Infrastructure.Persistence.Context;
 public class ApplicationDbContext : DbContext, IApplicationDbContext
 {
     private readonly ITenantContext _tenantContext;
+    public string? WaiterArea { get; set; }
 
     public ApplicationDbContext(
         DbContextOptions<ApplicationDbContext> options,
@@ -138,8 +139,20 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
 
     private void ApplyTenantQueryFilters(ModelBuilder modelBuilder)
     {
+        // Keep table lookups, bill visits and direct ticket operations within the same floor.
+        modelBuilder.Entity<RestaurantTable>().HasQueryFilter(t =>
+            (IsSuperAdminContext() || (GetCurrentTenantId() != Guid.Empty && t.TenantId == GetCurrentTenantId())) &&
+            (WaiterArea == null || t.ServiceArea == WaiterArea));
+        modelBuilder.Entity<Order>().HasQueryFilter(o =>
+            (IsSuperAdminContext() || (GetCurrentTenantId() != Guid.Empty && o.TenantId == GetCurrentTenantId())) &&
+            (WaiterArea == null || RestaurantTables.Any(t => t.Id == o.TableId)));
+        modelBuilder.Entity<Seating>().HasQueryFilter(s =>
+            (IsSuperAdminContext() || (GetCurrentTenantId() != Guid.Empty && s.TenantId == GetCurrentTenantId())) &&
+            (WaiterArea == null || RestaurantTables.Any(t => t.Id == s.TableId)));
         foreach (var entityType in modelBuilder.Model.GetEntityTypes())
         {
+            if (entityType.ClrType == typeof(RestaurantTable) || entityType.ClrType == typeof(Order) ||
+                entityType.ClrType == typeof(Seating)) continue;
             if (!typeof(ITenantEntity).IsAssignableFrom(entityType.ClrType))
             {
                 continue;

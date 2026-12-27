@@ -1,5 +1,5 @@
 {
-  "Abh Special Chicken Biriyani": {
+  "Lotus Grove Special Chicken Biriyani": {
     "typical": "Fried onions, green cardamom, mint, ginger and garlic",
     "check": "Milk in yoghurt or ghee, cashews and egg garnish"
   },
@@ -11,7 +11,7 @@
     "typical": "Yoghurt, fried onions, mint, coriander, cardamom, ghee and saffron",
     "check": "Milk in yoghurt or ghee, cashews and egg garnish"
   },
-  "Abh Special Beef Biriyani": {
+  "Lotus Grove Special Beef Biriyani": {
     "typical": "Caramelised onions, cinnamon, black pepper, garlic and cloves",
     "check": "Milk in yoghurt or ghee, cashews and egg garnish"
   },
@@ -23,7 +23,7 @@
     "typical": "Yoghurt, ginger, garlic, fried onions, mint, cloves and ghee",
     "check": "Milk in yoghurt or ghee, cashews and egg garnish"
   },
-  "Abh Special Mutton Biriyani": {
+  "Lotus Grove Special Mutton Biriyani": {
     "typical": "Ginger, garlic, green chilli, cinnamon, coriander and mint",
     "check": "Milk in yoghurt or ghee, cashews and egg garnish"
   },
@@ -31,7 +31,7 @@
     "typical": "Chilli, curry leaves, crisp chicken coating and fried onions",
     "check": "Wheat, soy and egg in the coating, milk and cashews in the rice"
   },
-  "ABH Fish Biryani": {
+  "Lotus Grove Fish Biryani": {
     "typical": "Turmeric, chilli, lime, coriander and fried onions",
     "check": "Wheat in the coating, milk, egg and cashews in the rice"
   },
@@ -43,11 +43,11 @@
     "typical": "Black pepper, curry leaves, fennel, garlic and fried onions",
     "check": "Milk, egg, nuts and shared frying oil"
   },
-  "Abh Beef Burger": {
+  "Lotus Grove Beef Burger": {
     "typical": "Onion, tomato, pickles, lettuce and mayonnaise",
     "check": "Wheat, sesame, soy, egg and mustard"
   },
-  "Abh Chicken Burger": {
+  "Lotus Grove Chicken Burger": {
     "typical": "Crisp chicken coating, shredded lettuce, gherkins and burger sauce",
     "check": "Wheat, sesame, soy, egg and mustard"
   },
@@ -55,7 +55,7 @@
     "typical": "Toasted wheat bun, onion, mayonnaise and mustard",
     "check": "Wheat, egg, soy and mustard"
   },
-  "ABH Chicken Fried Rice (Keeri Samba)": {
+  "Lotus Grove Chicken Fried Rice (Keeri Samba)": {
     "typical": "Garlic, spring onions, carrots, egg, soy sauce and black pepper",
     "check": "Egg, soy, wheat, sesame and shellfish in sauces or a shared wok"
   },

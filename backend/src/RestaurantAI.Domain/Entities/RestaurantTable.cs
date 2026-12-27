@@ -32,6 +32,7 @@ public sealed class RestaurantTable : TenantBaseEntity
         RestaurantId = restaurantId;
         RestaurantBranchId = restaurantBranchId;
         Label = label.Trim();
+        ServiceArea = Areas.FirstOrDefault(a => Label.StartsWith(a + " ", StringComparison.OrdinalIgnoreCase));
         QrToken = qrToken.Trim();
         IsActive = isActive;
     }
@@ -39,6 +40,8 @@ public sealed class RestaurantTable : TenantBaseEntity
     public Guid RestaurantId { get; private set; }
     public Guid RestaurantBranchId { get; private set; }
     public string Label { get; private set; } = string.Empty;
+    public string? ServiceArea { get; private set; }
+    public static readonly string[] Areas = ["Dining", "Garden", "Terrace", "Window"];
     public string QrToken { get; private set; } = string.Empty;
     public bool IsActive { get; private set; }
 
@@ -51,6 +54,7 @@ public sealed class RestaurantTable : TenantBaseEntity
             throw new DomainException("Table label is required.");
 
         Label = label.Trim();
+        ServiceArea = Areas.FirstOrDefault(a => Label.StartsWith(a + " ", StringComparison.OrdinalIgnoreCase));
         IsActive = isActive;
         MarkUpdated();
     }

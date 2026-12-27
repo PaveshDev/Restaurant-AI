@@ -49,6 +49,7 @@ public sealed class User : BaseEntity
     public string? PhoneNumber { get; private set; }
     public UserRole Role { get; private set; }
     public bool CashierAccess { get; set; }
+    public string? ServiceArea { get; set; }
     public bool IsActive { get; private set; }
     public DateTime? LastLoginAtUtc { get; private set; }
 

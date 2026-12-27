@@ -19,7 +19,9 @@ public sealed class OrderUpdatesHub(IOrderRepository repo) : Hub
                 Context.Abort();
                 return;
             }
-            await Groups.AddToGroupAsync(Context.ConnectionId, $"tenant-{tenant}");
+            // Waiters refresh their scoped floor board instead of receiving tenant-wide ticket IDs.
+            if (!user.IsInRole("RestaurantStaff"))
+                await Groups.AddToGroupAsync(Context.ConnectionId, $"tenant-{tenant}");
         }
         await base.OnConnectedAsync();
     }

@@ -20,9 +20,15 @@ public sealed class StaffService(ApplicationDbContext db, ITenantContext scope, 
          x.Role == UserRole.Kitchen || x.Role == UserRole.Cashier));
 
     public async Task<object> List() => await Team.OrderBy(x => x.Email)
-        .Select(x => new { x.Id, x.Email, x.LastLoginAtUtc, role = x.CashierAccess && x.Role == UserRole.RestaurantStaff ? "Cashier" : x.Role.ToString(), x.IsActive }).ToListAsync();
+        .Select(x => new { x.Id, x.Email, x.ServiceArea, x.LastLoginAtUtc, role = x.CashierAccess && x.Role == UserRole.RestaurantStaff ? "Cashier" : x.Role.ToString(), x.IsActive }).ToListAsync();
 
-    public record Member(string Email, string Role, string? Password = null);
+    public record Member(string Email, string Role, string? Password = null, string? ServiceArea = null);
+    static string? Area(Member input)
+    {
+        if (input.Role != "RestaurantStaff" || string.IsNullOrWhiteSpace(input.ServiceArea)) return null;
+        if (!RestaurantTable.Areas.Contains(input.ServiceArea)) throw new DomainException("Choose a valid service area.");
+        return input.ServiceArea;
+    }
     static UserRole StaffRole(string role) => role switch
     {
         "RestaurantStaff" => UserRole.RestaurantStaff,
@@ -68,6 +74,7 @@ public sealed class StaffService(ApplicationDbContext db, ITenantContext scope, 
             user.SetStaffRole(role);
             await Revoke(user);
         }
+        user.ServiceArea = Area(input);
         user.CashierAccess = input.Role == "Cashier";
         if (input.Password is not null)
         {
@@ -81,6 +88,11 @@ public sealed class StaffService(ApplicationDbContext db, ITenantContext scope, 
     public Task<bool> Update(Guid id, Member input, CancellationToken ct) => notifications.Locked(async () =>
     {
         var member = await Team.SingleOrDefaultAsync(x => x.Id == id,ct) ?? throw new NotFoundException("Member unavailable.");
+        var area = Area(input);
+        if ((member.ServiceArea != area || input.Role != "RestaurantStaff") &&
+            await db.Set<Seating>().AnyAsync(s => s.WaiterId == id && s.ClosedUtc == null, ct))
+            throw new ConflictException("Reassign open tables before changing this waiter?s access.");
+        member.ServiceArea = area;
         if (input.Role == "Inactive") member.Deactivate();
         else member.SetStaffRole(StaffRole(input.Role));
         member.CashierAccess = input.Role == "Cashier";

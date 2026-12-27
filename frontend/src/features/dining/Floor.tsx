@@ -368,11 +368,19 @@ export function Floor({ cashier = false }: { cashier?: boolean }) {
   return (
     <StaffLayout>
       <header className="service-title mb-6 print:hidden">
-        <h1>{cashier ? 'Cashier' : 'Table service'}</h1>
+        <h1>{cashier ? 'Cashier' : b.area ? b.area + ' service' : 'Table service'}</h1>
         <span className="text-sm text-slate-600">
           {b.seats.length} occupied · {b.seats.filter((s) => s.requestedUtc).length} bills requested
         </span>
       </header>
+      {b.area && !cashier && (
+        <section aria-label="My section" className="mb-5 flex flex-wrap items-center gap-x-6 gap-y-2 rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-950">
+          <strong>{b.team.find(u => u.id === b.actor)?.name ?? b.area}</strong>
+          <span>{tables.length - b.seats.length} available</span>
+          <span>{b.seats.filter(s => s.waiterId === b.actor).length} assigned to me</span>
+          <span>{b.seats.flatMap(s => s.tickets).filter(t => t.status === 'Ready').length} ready to serve</span>
+        </section>
+      )}
       {query.isError && <p role="alert">Connection interrupted. Refresh before continuing.</p>}
       {cashier && tables.length > 0 && (verified ? (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-emerald-50 p-4 text-emerald-950 print:hidden">
@@ -448,7 +456,7 @@ export function Floor({ cashier = false }: { cashier?: boolean }) {
                         className={secondary}
                         defaultValue={seat?.waiterId ?? b.actor}
                       >
-                        {b.team.map((u) => (
+                        {b.team.filter(u => !u.serviceArea || u.serviceArea === table.serviceArea).map((u) => (
                           <option key={u.id} value={u.id}>
                             {u.name}
                           </option>

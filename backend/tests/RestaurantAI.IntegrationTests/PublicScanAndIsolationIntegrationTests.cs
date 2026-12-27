@@ -285,6 +285,40 @@ public sealed partial class PublicScanAndIsolationIntegrationTests
         Assert.Equal(HttpStatusCode.TooManyRequests, chatThrottled.StatusCode);
     }
 
+    [Fact]
+    public async Task AreaWaiter_SeesOwnFloorAndCannotClaimAnotherArea()
+    {
+        await using var factory = new CustomWebApplicationFactory();
+        await factory.InitializeAsync();
+        var seed = await SeedTenantAsync(factory, "Lotus", "lotus", "Dining Table 1", true);
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var dining = await db.RestaurantTables.IgnoreQueryFilters().SingleAsync(t => t.TenantId == seed.TenantId);
+        var garden = new RestaurantTable(seed.TenantId, seed.RestaurantId, dining.RestaurantBranchId,
+            "Garden Table 1", scope.ServiceProvider.GetRequiredService<IQrTokenGenerator>().GenerateToken());
+        var waiter = new User(seed.TenantId, "floor@example.test", "hash", "Dining", "One",
+            UserRole.RestaurantStaff) { ServiceArea = "Dining" };
+        db.Add(garden);
+        db.Add(waiter);
+        db.Add(new Seating(garden, null));
+        await db.SaveChangesAsync();
+
+        using var client = factory.CreateClient();
+        var (jwt, _) = scope.ServiceProvider.GetRequiredService<IJwtTokenGenerator>().GenerateAccessToken(waiter);
+        client.DefaultRequestHeaders.Authorization = new("Bearer", jwt);
+        var board = await client.GetFromJsonAsync<JsonElement>("/api/dining");
+        Assert.Equal("Dining", board.GetProperty("area").GetString());
+        Assert.Equal(dining.Id, Assert.Single(board.GetProperty("tables").EnumerateArray()).GetProperty("id").GetGuid());
+        Assert.Empty(board.GetProperty("seats").EnumerateArray());
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/dining/menu/" + garden.Id)).StatusCode);
+        var claim = await client.PostAsJsonAsync("/api/dining/assign", new { tableId = garden.Id, waiterId = waiter.Id });
+        Assert.Equal(HttpStatusCode.NotFound, claim.StatusCode);
+        client.DefaultRequestHeaders.Authorization = new("Bearer", seed.OwnerJwt);
+        var all = await client.GetFromJsonAsync<JsonElement>("/api/dining");
+        Assert.Equal(2, all.GetProperty("tables").GetArrayLength());
+        Assert.Single(all.GetProperty("seats").EnumerateArray());
+    }
+
     private static async Task<SeededTenant> SeedTenantAsync(
         CustomWebApplicationFactory factory,
         string restaurantName,

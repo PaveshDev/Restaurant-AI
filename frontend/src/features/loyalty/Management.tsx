@@ -7,7 +7,12 @@ import { useAuthStore } from '@/store/authStore';
 import { action, field, panel } from '../orders/orderClient';
 import { download, problem } from './requests';
 
-type Member = { id: string; email: string; role: string; lastLoginAtUtc?: string; isActive: boolean };
+function staffRole(value: string) {
+  const [role, serviceArea] = value.split('/');
+  return { role, serviceArea };
+}
+
+type Member = { serviceArea?: string | null; id: string; email: string; role: string; lastLoginAtUtc?: string; isActive: boolean };
 type Plan = {
   id: string;
   name: string;
@@ -40,7 +45,10 @@ type Detail = {
 function RoleOptions() {
   return (
     <>
-      <option value="RestaurantStaff">Waiter</option>
+      <option value="RestaurantStaff">Waiter ? All areas</option>
+      {['Dining', 'Garden', 'Terrace', 'Window'].map(area => (
+        <option key={area} value={'RestaurantStaff/' + area}>Waiter ? {area}</option>
+      ))}
       <option value="Kitchen">Kitchen staff</option>
       <option value="Cashier">Cashier</option>
       <option value="RestaurantManager">Manager</option>
@@ -55,7 +63,7 @@ export function Staff() {
     mutationFn: async (element: HTMLFormElement) => {
       const form = new FormData(element);
       const result = await api.post<{url?: string}>('/staff', {
-        email: form.get('email'), role: form.get('role'), password: form.get('password') ?? undefined,
+        email: form.get('email'), ...staffRole(String(form.get('role'))), password: form.get('password') ?? undefined,
       });
       element.reset();
       await list.refetch();
@@ -69,7 +77,7 @@ export function Staff() {
   });
   const change = useMutation({
     mutationFn: async (member: Member) => {
-      await api.patch('/staff/' + member.id, { email: member.email, role: member.role });
+      await api.patch('/staff/' + member.id, { email: member.email, ...staffRole(member.role) });
       await list.refetch();
     },
   });
@@ -142,7 +150,7 @@ export function Staff() {
               <select
                 aria-label={'Role for ' + m.email}
                 className={field}
-                value={m.role}
+                value={m.serviceArea ? m.role + '/' + m.serviceArea : m.role}
                 disabled={change.isPending}
                 onChange={(e) => change.mutate({ ...m, role: e.target.value })}
               >

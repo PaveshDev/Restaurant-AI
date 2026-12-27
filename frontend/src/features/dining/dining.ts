@@ -34,14 +34,15 @@ export type Seat = {
   tickets: Ticket[];
 };
 export type Board = {
+  area?: string | null;
   canCash: boolean;
   actor: string;
   name: string;
   currency: string;
   servicePercent: number;
   taxPercent: number;
-  tables: { id: string; label: string; branch: string }[];
-  team: { id: string; name: string }[];
+  tables: { id: string; label: string; branch: string; serviceArea?: string | null }[];
+  team: { serviceArea?: string | null; id: string; name: string }[];
   seats: Seat[];
 };
 export type Receipt = {

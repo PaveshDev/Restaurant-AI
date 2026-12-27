@@ -63,9 +63,10 @@ public sealed partial class DiningService(ApplicationDbContext db, NotificationS
         var guests = orders.Select(x => x.CustomerId).ToArray();
         var names = await db.Customers.Where(x => guests.Contains(x.Id) && !x.Anonymised).ToDictionaryAsync(x => x.Id, x => x.Name, Ct);
         var tables = await db.RestaurantTables.Where(t => t.IsActive || Open.Any(v => v.TableId == t.Id))
-            .OrderBy(t => t.Label).Select(t => new { t.Id, t.Label, branch = t.Branch!.Name }).ToListAsync(Ct);
-        return new { actor = Actor, canCash = await CanCash(), r.Currency, r.Name, r.ServicePercent, r.TaxPercent, tables,
-            team = await Waiters.Select(u => new { u.Id, name = u.FirstName == "Team" && u.LastName == "Member" ? u.Email : u.FirstName + " " + u.LastName }).ToListAsync(Ct),
+            .OrderBy(t => t.Label).Select(t => new { t.Id, t.Label, t.ServiceArea, branch = t.Branch!.Name }).ToListAsync(Ct);
+        return new { actor = Actor, area = db.WaiterArea, canCash = await CanCash(), r.Currency, r.Name, r.ServicePercent, r.TaxPercent, tables,
+            team = await Waiters.Where(u => db.WaiterArea == null || u.ServiceArea == db.WaiterArea || u.ServiceArea == null)
+                .Select(u => new { u.Id, u.ServiceArea, name = u.FirstName == "Team" && u.LastName == "Member" ? u.Email : u.FirstName + " " + u.LastName }).ToListAsync(Ct),
             seats = seats.Select(s => new { s.Id, s.TableId, s.WaiterId, s.RequestedUtc, s.CreatedAtUtc,
                 tickets = orders.Where(o => o.SeatingId == s.Id).Select(o => new {
                     o.Id, o.OrderNumber, o.Status, o.Total, o.Instructions, o.EnteredBy, o.AcknowledgedUtc, o.CollectedBy,
@@ -81,7 +82,8 @@ public sealed partial class DiningService(ApplicationDbContext db, NotificationS
     public Task<Guid> Assign(Assignment input, bool manager) => messages.Locked(async () =>
     {
         var table = await Table(input.TableId);
-        if (!await Waiters.AnyAsync(x => x.Id == input.WaiterId, Ct)) throw new DomainException("Choose an active waiter.");
+        if (!await Waiters.AnyAsync(x => x.Id == input.WaiterId && (x.ServiceArea == null || x.ServiceArea == table.ServiceArea), Ct))
+            throw new DomainException("Choose an active waiter assigned to this area.");
         var seat = await Open.SingleOrDefaultAsync(x => x.TableId == table.Id, Ct);
         if (seat?.Id != input.SeatId) throw new ConflictException("Table changed. Refresh and check the visit.");
         if (!manager && (seat?.WaiterId != null && seat.WaiterId != Actor || input.WaiterId != Actor))

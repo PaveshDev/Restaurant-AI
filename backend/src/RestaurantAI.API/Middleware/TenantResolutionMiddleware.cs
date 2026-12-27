@@ -41,6 +41,8 @@ public sealed class TenantResolutionMiddleware
                 context.Response.StatusCode = 403;
                 return;
             }
+            if (user.LoginRole() == UserRole.RestaurantStaff)
+                db.WaiterArea = user.ServiceArea;
         }
         if (Guid.TryParse(tenantClaim, out var claimTenantId))
         {
