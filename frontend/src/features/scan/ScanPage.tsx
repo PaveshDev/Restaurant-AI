@@ -49,6 +49,7 @@ export function ScanPage({ embedded = false }: { embedded?: boolean }) {
     queryFn: () => publicScanApi.getScanInfo(qrToken),
     enabled: Boolean(qrToken),
     retry: false,
+    refetchOnMount: !embedded,
   });
 
   const [verificationCode, setCode] = useState('');
@@ -147,7 +148,7 @@ export function ScanPage({ embedded = false }: { embedded?: boolean }) {
     );
   }
 
-  if (isError || !scanInfo) {
+  if ((isError && !embedded) || !scanInfo) {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
         <div className="w-full max-w-md rounded-2xl bg-white border border-slate-200 p-8 text-center space-y-3 shadow-sm">

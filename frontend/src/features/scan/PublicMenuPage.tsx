@@ -1,4 +1,5 @@
-import { lazy, Suspense } from 'react';
+import axios from 'axios';
+import { lazy, Suspense, useEffect } from 'react';
 import { DishPhoto } from '@/features/menu/DishPhoto';
 import { money as formatPrice } from '@/features/orders/orderClient';
 import { CartLink, AddDish } from '@/features/orders/Cart';
@@ -9,7 +10,8 @@ import { publicScanApi } from '@/api/publicScanApi';
 import { useScanStore } from '@/store/scanStore';
 import type { AllergenType } from '@/types';
 
-const LotusMenu = lazy(async () => ({ default: (await import('../lotus/LotusMenu')).LotusMenu }));
+const loadLotus = () => import('../lotus/LotusMenu');
+const LotusMenu = lazy(async () => ({ default: (await loadLotus()).LotusMenu }));
 
 const ALLERGEN_LABELS: Record<AllergenType, string> = {
   Gluten: 'Gluten',
@@ -23,6 +25,44 @@ const ALLERGEN_LABELS: Record<AllergenType, string> = {
   Sesame: 'Sesame',
 };
 
+function transient(error: unknown) {
+  if (!axios.isAxiosError(error)) return false;
+  const status = error.response?.status;
+  return status == null || status === 408 || status >= 500;
+}
+// Only retry idempotent public reads. Invalid and rate-limited codes stop immediately.
+const scanOptions = {
+  retry: (attempt: number, error: unknown) => attempt < 2 && transient(error),
+  retryDelay: (attempt: number) => 1200 * (attempt + 1),
+  staleTime: 15000,
+};
+
+function MenuStatus({ message, retry }: { message?: string; retry?: () => void }) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSlow(true), 4000);
+    return () => window.clearTimeout(timer);
+  }, []);
+  if (!retry) {
+    return (
+      <div role="status" className="min-h-screen bg-slate-50 flex items-center justify-center p-6 text-sm text-slate-600">
+        {message || (slow ? 'Still connecting to the restaurant. This can take a moment.' : 'Loading digital menu...')}
+      </div>
+    );
+  }
+  return (
+    <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
+      <div className="w-full max-w-md rounded-2xl bg-white border border-slate-200 p-8 text-center space-y-2">
+        <h1 className="text-xl font-semibold text-slate-900">Menu Unavailable</h1>
+        <p role="alert" className="text-sm text-slate-600">{message}</p>
+        <button onClick={retry} className="rounded-lg bg-slate-900 px-4 py-3 text-sm font-medium text-white">
+          Try again
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function PublicMenuPage() {
   const { qrToken = '' } = useParams<{ qrToken: string }>();
   const { state } = useLocation();
@@ -31,23 +71,37 @@ export function PublicMenuPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [excludedAllergens, setExcludedAllergens] = useState<AllergenType[]>([]);
 
-  const { data: scanInfo, isLoading: loadingScan } = useQuery({
+  const {
+    data: scanInfo,
+    isLoading: loadingScan,
+    error: scanError,
+    refetch: retryScan,
+    failureCount: scanFailures,
+    isPaused: scanOffline,
+  } = useQuery({
     queryKey: ['public-scan', qrToken],
     queryFn: () => publicScanApi.getScanInfo(qrToken),
     enabled: Boolean(qrToken),
-    retry: false,
+    ...scanOptions,
   });
 
   const {
     data: menu,
     isLoading,
-    isError,
+    error: menuError,
+    refetch: retryMenu,
+    failureCount: menuFailures,
+    isPaused: menuOffline,
   } = useQuery({
     queryKey: ['public-menu', qrToken],
     queryFn: () => publicScanApi.getMenu(qrToken),
     enabled: Boolean(qrToken),
-    retry: false,
+    ...scanOptions,
   });
+
+  useEffect(() => {
+    if (scanInfo?.restaurantSlug === 'lotus-grove-colombo' && !menu) void loadLotus().catch(() => {});
+  }, [scanInfo?.restaurantSlug, menu]);
 
   const filteredCategories = useMemo(() => {
     if (!menu) return [];
@@ -80,34 +134,37 @@ export function PublicMenuPage() {
     );
   }
 
-  if (isLoading || loadingScan) {
+  const failures = [scanError, menuError].filter(Boolean);
+  const invalid = failures.some((e) => axios.isAxiosError(e) && [404, 410].includes(e.response?.status ?? 0));
+  const offline = scanOffline || menuOffline;
+  if (!invalid && !offline && (isLoading || loadingScan)) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6 text-sm text-slate-600">
-        Loading digital menu...
-      </div>
+      <MenuStatus
+        message={scanFailures || menuFailures ? 'The connection is slow. Trying again…' : undefined}
+      />
     );
   }
-
-  if (isError || !menu) {
+  if (!menu || !scanInfo || failures.some((e) => !transient(e))) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
-        <div className="w-full max-w-md rounded-2xl bg-white border border-slate-200 p-8 text-center space-y-2">
-          <h1 className="text-xl font-semibold text-slate-900">Menu Unavailable</h1>
-          <p className="text-sm text-slate-600">This table QR code is invalid or inactive.</p>
-        </div>
-      </div>
+      <MenuStatus
+        message={
+          invalid
+            ? 'This table code is inactive or invalid. Please ask your server for a new code.'
+            : offline
+              ? 'You appear to be offline. Reconnect to load the menu.'
+              : 'We couldn’t reach the restaurant. Check your connection or ask your server for help.'
+        }
+        retry={() => {
+          if (!scanInfo || scanError) void retryScan();
+          if (!menu || menuError) void retryMenu();
+        }}
+      />
     );
   }
 
   if (scanInfo?.restaurantSlug === 'lotus-grove-colombo') {
     return (
-      <Suspense
-        fallback={
-          <p role="status" className="p-6">
-            Loading menu...
-          </p>
-        }
-      >
+      <Suspense fallback={<MenuStatus />}>
         <LotusMenu
           key={qrToken}
           info={scanInfo}
@@ -251,9 +308,7 @@ export function PublicMenuPage() {
               <section key={category.id} className="space-y-3">
                 <div>
                   <h2 className="text-lg font-bold text-slate-900">{category.name}</h2>
-                  {category.description && (
-                    <p className="text-xs text-slate-600">{category.description}</p>
-                  )}
+                  {category.description && <p className="text-xs text-slate-600">{category.description}</p>}
                 </div>
 
                 <div className="grid grid-cols-1 gap-3">
@@ -276,9 +331,7 @@ export function PublicMenuPage() {
                           </span>
                         </div>
 
-                        {item.description && (
-                          <p className="text-sm text-slate-600">{item.description}</p>
-                        )}
+                        {item.description && <p className="text-sm text-slate-600">{item.description}</p>}
 
                         <span
                           className={`inline-block rounded px-1.5 py-0.5 text-[10px] font-medium ${
@@ -334,8 +387,8 @@ export function PublicMenuPage() {
           <aside className="mb-24 mt-6 border-t border-slate-200 pt-5">
             <h2 className="font-semibold text-slate-900">Rewards for your next visit</h2>
             <p className="mt-1 text-sm text-slate-600">
-              Already ordered with a waiter? Join and show your visit code before paying to earn points.
-              You can also order without registering.
+              Already ordered with a waiter? Join and show your visit code before paying to earn points. You
+              can also order without registering.
             </p>
             <Link
               className="mt-3 inline-block rounded-lg bg-slate-900 px-4 py-3 text-sm font-semibold text-white"

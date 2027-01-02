@@ -14,6 +14,7 @@ export const publicScanApi = {
   getScanInfo: async (qrToken: string): Promise<PublicScanInfoDto> => {
     const { data } = await publicApiClient.get<PublicScanInfoDto>(
       `/public/scan/${encodeURIComponent(qrToken)}`,
+      { timeout: 20000 },
     );
     return data;
   },
@@ -33,6 +34,7 @@ export const publicScanApi = {
   getMenu: async (qrToken: string): Promise<PublicMenuDto> => {
     const { data } = await publicApiClient.get<PublicMenuDto>(
       `/public/scan/${encodeURIComponent(qrToken)}/menu`,
+      { timeout: 20000 },
     );
     return data;
   },
